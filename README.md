@@ -11,6 +11,7 @@
 ![HTML](https://img.shields.io/badge/frontend-single%20html-e34c26?logo=html5&logoColor=white)
 ![deps](https://img.shields.io/badge/dependencies-0-blue)
 ![words](https://img.shields.io/badge/%E8%AF%8D%E5%BA%93-5%2C601-d4a24a)
+![release](https://img.shields.io/github/v/release/xiangzhongyang/wordflow?color=d4a24a)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
 </div>
@@ -109,10 +110,10 @@ open 词流-刷词单词本.html          # macOS
 
 ### 方式二：装 Android 包
 
-仓库里直接带了编译好的 **`apk/词流.apk`**（1.9 MB，versionCode 68 / 6.9.8），下载了就能装，不用配环境：
+去 [Releases](https://github.com/xiangzhongyang/wordflow/releases/latest) 下 **`wordflow-6.9.8.apk`**（1.9 MB，versionCode 68 / 6.9.8），装上就能用，不用配环境：
 
 ```bash
-adb install -r apk/词流.apk
+adb install -r wordflow-6.9.8.apk
 ```
 
 想自己重新打包：
@@ -207,7 +208,6 @@ wordflow/
 │   ├── trim_dict.py          完整词典 → 词池词典
 │   └── *.json                词池、词典、记忆、易混表
 └── apk/
-    ├── 词流.apk              编译好的安装包（1.9 MB）
     ├── build_apk.sh          八步打包
     ├── AndroidManifest.xml
     ├── java/…/MainActivity.java
