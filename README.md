@@ -194,8 +194,7 @@ ANDROID_SDK=~/Android/Sdk VERSION_NAME=6.9.9 bash apk/build_apk.sh
 wordflow/
 ├── 词流-刷词单词本.html      构建产物（单文件 App）
 ├── docs/
-│   ├── hero.png              README 首图
-│   └── screenshots/          实机截图
+│   └── hero.png              README 首图
 ├── src/
 │   ├── part1_head.html       <head> + 全部 CSS
 │   ├── part2_body.html       四个页面的骨架
