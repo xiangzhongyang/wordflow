@@ -1,0 +1,506 @@
+<script>
+/* ==================== 词流 · 页面与事件 ==================== */
+function screen(){ return document.getElementById('screen'); }
+function setTab(t){
+  S.tab=t;
+  document.querySelectorAll('#tabbar .tab').forEach(function(el){
+    el.classList.toggle('on', el.dataset.tab===t);
+  });
+  /* 金峦只属于刷词页；点词/单词本/我的保持纯深色，避免背景抢字 */
+  const bg=document.getElementById('bgflow');
+  if(bg) bg.style.display=(t==='feed'?'':'none');
+}
+function goTab(t){
+  const oldRecap=document.getElementById('recap'); if(oldRecap) oldRecap.remove();
+  if(t==='feed'){ renderFeed(); attachStage(); }
+  else if(t==='point'){ ensurePointGroup(); renderPoint(); }
+  else if(t==='book'){ renderBook(); }
+  else { renderMe(); }
+}
+
+/* ---------- 生词本 ---------- */
+function bookWords(){
+  const f=flow(), set=new Set();
+  Object.keys(f.like).forEach(function(w){ set.add(w); });
+  Object.keys(f.added).forEach(function(w){ set.add(w); });
+  Object.keys(f.ms).forEach(function(w){ set.add(w); });
+  for(const w in f.sched){ if(f.sched[w]&&f.sched[w].seen) set.add(w); }
+  const arr=Array.from(set);
+  const q=(S.bkQ||'').trim().toLowerCase();
+  let out=arr.filter(function(w){ return !!getEntry(w); });
+  if(q) out=out.filter(function(w){ return w.indexOf(q)>=0; });
+  let filter=S.bkFilter||'all';
+  if(filter!=='all'&&filter!=='ms'&&filter!=='no'){ filter='all'; S.bkFilter='all'; }
+  if(filter==='ms') out=out.filter(function(w){ return !!f.ms[w]; });
+  else if(filter==='no') out=out.filter(function(w){ return !f.ms[w]; });
+  out.sort(function(a,b){ return ((f.sched[b]||{}).last||0)-((f.sched[a]||{}).last||0); });
+  return out;
+}
+function renderBook(){
+  const f=flow();
+  const oldPage=document.querySelector('.bkpage'), st=oldPage?oldPage.scrollTop:0;
+  const all=bookWords();
+  const limit=S.bkLimit||60;
+  const show=all.slice(0,limit);
+  const chips=[['all','全部'],['ms','已掌握'],['no','没掌握']];
+  let h='<div class="bkpage">';
+  h+='<div class="topbar" style="padding-left:0;padding-right:0;padding-bottom:6px"><div class="brand"><div class="mark"></div><h1>单词本</h1><b>'+all.length+' WORDS</b></div></div>';
+  h+='<div class="bksearch"><input id="bkQ" type="search" placeholder="在单词本里搜" value="'+esc(S.bkQ||'')+'" autocomplete="off"></div>';
+  h+='<div class="chips">'+chips.map(function(x){
+      return '<div class="chip'+((S.bkFilter||'all')===x[0]?' on':'')+'" data-act="bkseg" data-f="'+x[0]+'">'+x[1]+'</div>';
+    }).join('')+'</div>';
+  if(!show.length) h+='<div class="empty">这里还没有词。<br>刷词后，认识和不认识的词都会进来。</div>';
+  show.forEach(function(w){
+    const e=getEntry(w)||[w,'','','','',[],0,0];
+    const s=flow().sched[w]||{};
+    const tag=isMS(w)?'已掌握':(s.u?('错 '+s.u+' 次'):(s.lv?('强度 '+s.lv+'/6'):'新词'));
+    const open=(S.bkOpen===w);
+    h+='<div class="bkrow'+(open?' open':'')+'" data-book="'+esc(w)+'"><div class="w">'+esc(w)+'</div><div class="m">'+esc(briefText(e))+'</div>'+(isMS(w)?'':'<div class="s">'+tag+'</div>')+(isMS(w)?'<button class="bkunms" data-act="unms" data-w="'+esc(w)+'">取消掌握</button>':'')+'<div class="go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div></div>';
+    if(open) h+='<div class="entry-wrap paper">'+entryHTML(e,{related:true,more:false})+'</div>';
+  });
+  if(all.length>show.length) h+='<button class="btn sub" style="width:100%;margin-top:4px" data-act="bkmore">再看 100 个（还有 '+(all.length-show.length)+'）</button>';
+  h+='<button class="btn solid" style="width:100%;margin-top:12px;padding:13px 0" data-act="add">＋ 加一个我不会的词</button>';
+  h+='</div>';
+  screen().innerHTML=h;
+  const np=document.querySelector('.bkpage'); if(np) np.scrollTop=st;
+  setTab('book');
+  const inp=document.getElementById('bkQ');
+  if(inp){
+    let composing=false;
+    const applyQuery=function(v){
+      S.bkQ=v; S.bkLimit=60;
+      renderBook();
+      const again=document.getElementById('bkQ');
+      if(again){ again.value=v; again.focus(); try{ again.setSelectionRange(v.length,v.length); }catch(e){} }
+    };
+    inp.addEventListener('compositionstart',function(){ composing=true; });
+    inp.addEventListener('compositionend',function(){ composing=false; applyQuery(this.value); });
+    inp.addEventListener('input',function(){ if(!composing) applyQuery(this.value); });
+  }
+}
+
+/* ---------- 点词 ---------- */
+/* 一屏铺满：按手机高度算行数，固定 3 列；不滚动，词数随屏幕变化 */
+function pointLayout(){
+  const vw=Math.min(460,window.innerWidth||390);
+  const vh=window.innerHeight||800;
+  const cols=vw>=330?3:2;
+  const gap=7, minH=56;
+  const gridH=vh-8-40-49-10-54-66;
+  let rows=Math.floor((gridH+gap)/(minH+gap));
+  rows=Math.max(5,Math.min(12,rows));
+  return {cols:cols,rows:rows,size:cols*rows,gap:gap};
+}
+function buildPointGroup(n){
+  const need=Math.max(1,Math.min(140,Number(n)||pointLayout().size));
+  const f=flow(), list=poolList(), group=[], seen=new Set();
+  let idx=Number(f.pointIdx)||0;
+  if(idx>=list.length) idx=0;
+  let guard=list.length*2;
+  while(group.length<need && guard-->0){
+    const w=list[idx]; idx=(idx+1)%list.length;
+    if(!w||seen.has(w)) continue;
+    if(isNumWord(w)||!getEntry(w)) continue;
+    if(f.ms[w]||isHeld(w)) continue;
+    if(f.ban[w]&&f.ban[w]>Date.now()) continue;
+    if(FEED.cur&&w===FEED.cur) continue;
+    seen.add(w); group.push(w);
+  }
+  /* 极端情况：可选词不足，用池里其它非数字词补齐 */
+  if(group.length<need){
+    for(let i=0;i<list.length&&group.length<need;i++){
+      const w=list[i];
+      if(!w||seen.has(w)||isNumWord(w)||!getEntry(w)) continue;
+      seen.add(w); group.push(w);
+    }
+  }
+  f.pointIdx=idx;
+  f.pointGroup=group;
+  f.pointMarks={};
+  f.pointSize=need;
+  save(true);
+  return group;
+}
+function ensurePointGroup(){
+  const f=flow(), lay=pointLayout();
+  if(!Array.isArray(f.pointGroup)||!f.pointGroup.length||Number(f.pointSize)!==lay.size) buildPointGroup(lay.size);
+  if(!f.pointMarks||typeof f.pointMarks!=='object') f.pointMarks={};
+}
+function pointMarkedCount(){
+  const f=flow(), group=f.pointGroup||[];
+  let n=0;
+  group.forEach(function(w){ if(f.ms[w]) n++; });
+  return n;
+}
+ /* 把点词页里没点掉的词塞到刷词队列最前面，优先刷到 */
+function enqueuePointWords(words){
+  const f=flow(), seen=new Set(), out=[];
+  function push(w){
+    if(!w) return;
+    if(seen.has(w)||f.ms[w]||isNumWord(w)||!getEntry(w)) return;
+    seen.add(w); out.push(w);
+  }
+  (words||[]).forEach(push);
+  (f.queue||[]).forEach(push);
+  f.queue=out.slice(0,140);
+  save(true);
+  return out.length;
+}
+function commitPointGroup(){
+  const f=flow(), group=f.pointGroup||[];
+  let un=0;
+  const left=[];
+  group.forEach(function(w){ if(!f.ms[w]){ un++; left.push(w); } });
+  if(left.length) enqueuePointWords(left);
+  return un;
+}
+let pointUndo=null, pointUndoTimer=0;
+function snapshotPointState(){
+  const f=flow();
+  return {
+    group:(f.pointGroup||[]).slice(),
+    marks:Object.assign({},f.pointMarks||{}),
+    idx:f.pointIdx,
+    size:f.pointSize,
+    queue:(f.queue||[]).slice(),
+    chain:(FEED.chain||[]).slice(),
+    relTag:FEED.relTag||''
+  };
+}
+function armPointUndoTimer(){
+  if(pointUndoTimer) clearTimeout(pointUndoTimer);
+  const u=pointUndo;
+  pointUndoTimer=setTimeout(function(){
+    if(pointUndo!==u) return;
+    pointUndo=null;
+    const b=document.querySelector('.ptundo');
+    if(b&&b.parentNode){
+      const foot=b.parentNode;
+      b.remove();
+      foot.classList.remove('hasundo');
+    }
+  },18000);
+}
+function refreshPointGroup(){
+  pointUndo=snapshotPointState();
+  commitPointGroup();
+  FEED.chain=[];
+  FEED.relTag='';
+  buildPointGroup(pointLayout().size);
+  renderPoint();
+  armPointUndoTimer();
+}
+function undoPointRefresh(){
+  if(!pointUndo) return;
+  const f=flow(), u=pointUndo;
+  f.pointGroup=(u.group||[]).slice();
+  f.pointMarks=Object.assign({},u.marks||{});
+  f.pointIdx=u.idx;
+  f.pointSize=u.size;
+  f.queue=(u.queue||[]).slice();
+  FEED.chain=(u.chain||[]).slice();
+  FEED.relTag=u.relTag||'';
+  save(true);
+  pointUndo=null;
+  if(pointUndoTimer){ clearTimeout(pointUndoTimer); pointUndoTimer=0; }
+  renderPoint();
+  toast('已撤销刷新');
+}
+function renderPoint(){
+  const f=flow(), group=f.pointGroup||[], n=pointMarkedCount(), lay=pointLayout();
+  let h='<div class="ptpage" style="--ptc:'+lay.cols+'">';
+  h+='<div class="pthead">'+
+      '<div class="ptbrand"><div class="mark"></div><h1>点词</h1><b>'+group.length+' WORDS</b></div>'+
+      '<div class="ptcount"><b id="ptMarked">'+n+'</b> / '+group.length+' 已掌握</div>'+
+    '</div>';
+  h+='<div class="pthint">点一下 <em>已掌握</em>，再点同一个取消。<br>没点的，刷新后<em>优先进刷词</em>。</div>';
+  h+='<div class="ptgrid" id="ptgrid">';
+  if(!group.length){
+    h+='<div class="ptempty">词池里暂时没有可点的词。</div>';
+  }else{
+    group.forEach(function(w){
+      const e=getEntry(w);
+      const brief=e?briefText(e):'';
+      h+='<div class="ptblock'+(f.ms[w]?' on':'')+'" data-point="'+esc(w)+'">'+
+          '<div class="ptw">'+esc(w)+'</div>'+
+          '<div class="ptm">'+esc(brief)+'</div>'+
+          '<i class="ptcheck">✓</i>'+
+        '</div>';
+    });
+  }
+  h+='</div>';
+  const canUndo=!!pointUndo;
+  h+='<div class="ptfoot'+(canUndo?' hasundo':'')+'">'+
+      (canUndo?'<button class="ptundo" data-act="pointUndo">撤销刷新</button>':'')+
+      '<button class="ptnew" data-act="pointNew">刷新 · 换一组 '+group.length+' 词</button></div>';
+  h+='</div>';
+  screen().innerHTML=h;
+  setTab('point');
+  fitPointWords();
+  requestAnimationFrame(fitPointWords);
+  setTimeout(fitPointWords,80);
+}
+/* 单词按块宽自动缩字号，绝不出现省略号 */
+function fitPointWords(){
+  document.querySelectorAll('.ptblock .ptw').forEach(function(el){
+    el.style.fontSize='';
+    el.style.letterSpacing='';
+    el.style.whiteSpace='nowrap';
+    el.style.wordBreak='normal';
+    el.style.lineHeight='';
+    el.style.textWrap='';
+    let fs=14.5;
+    while(fs>10.5 && el.scrollWidth>el.clientWidth+1){
+      fs-=0.5;
+      el.style.fontSize=fs+'px';
+    }
+    if(fs<=10.5) el.style.letterSpacing='-.01em';
+    /* 极端长词不再压到 8.5px：保持 10px 可读，允许折成两行 */
+    if(el.scrollWidth>el.clientWidth+1){
+      el.style.fontSize='10px';
+      el.style.letterSpacing='-.01em';
+      el.style.whiteSpace='normal';
+      el.style.wordBreak='break-all';
+      el.style.lineHeight='1.18';
+      el.style.textWrap='balance';
+    }
+  });
+}
+function updatePointCount(){
+  const n=pointMarkedCount(), f=flow(), total=(f.pointGroup||[]).length;
+  const a=document.getElementById('ptMarked');
+  const b=document.getElementById('ptFootN');
+  if(a) a.textContent=String(n);
+  if(b) b.textContent=String(n);
+}
+function togglePoint(w){
+  const f=flow(), k=String(w||'').toLowerCase();
+  if(!k) return;
+  if(f.ms[k]){
+    delete f.ms[k];
+    const s=sch(k), now=Date.now();
+    s.ok=0; s.rep=0; s.lv=0; s.k=0; s.due=now; s.last=now;
+    s.seen=s.seen||1;
+    if(f.pointMarks) delete f.pointMarks[k];
+    enqueuePointWords([k]);
+  }else{
+    const s=sch(k), now=Date.now();
+    s.seen=Math.max(1,s.seen||0);
+    s.last=now; s.ok=2; s.rep=2; s.lv=6; s.due=now+7*DAY; s.k=(s.k||0)+1;
+    f.ms[k]=1;
+    f.pointMarks[k]=1;
+    dropHold(k);
+    f.queue=(f.queue||[]).filter(function(x){ return x!==k; });
+    f.simq=(f.simq||[]).filter(function(x){ return x!==k; });
+    f.addq=(f.addq||[]).filter(function(x){ return x!==k; });
+    f.relearn=(f.relearn||[]).filter(function(x){ return !(x&&x.w===k); });
+    /* 点的正好是当前刷词卡：回刷词页直接换下一张，别停在旧卡上 */
+    if(FEED.cur===k){ FEED.cur=null; FEED.revealed=false; FEED.pending=null; FEED.mastered=null; FEED.chain=[]; }
+  }
+  save(true);
+  const grid=document.getElementById('ptgrid');
+  if(grid){
+    grid.querySelectorAll('.ptblock').forEach(function(el){
+      if(el.dataset.point===k) el.classList.toggle('on', !!f.ms[k]);
+    });
+  }
+  updatePointCount();
+}
+
+/* ---------- 我的 ---------- */
+function streakDays(){
+  const f=flow(), t=todayKey();
+  let n=0, k=t;
+  if(!f.days[k]) k=shiftDay(t,-1);
+  while(f.days[k]){ n++; k=shiftDay(k,-1); if(n>400) break; }
+  return n;
+}
+function memoryBuckets(){
+  const f=flow();
+  let fresh=0, low=0, mid=0, high=0, ms=0;
+  for(const w in f.sched){
+    const s=f.sched[w]; if(!s||!s.seen) continue;
+    if(f.ms[w]) { ms++; continue; }
+    const lv=s.lv||0;
+    if(lv<=1) low++; else if(lv<=3) mid++; else high++;
+  }
+  for(const w in f.ms){ if(!(f.sched[w]&&f.sched[w].seen)) ms++; }
+  return {fresh:fresh,low:low,mid:mid,high:high,ms:ms};
+}
+function renderMe(){
+  const f=flow();
+  const b=memoryBuckets();
+  const total=b.low+b.mid+b.high+b.ms;
+  const due=Object.keys(f.sched).filter(function(w){ const s=f.sched[w]; return s.seen&&!f.ms[w]&&s.due<=Date.now(); }).length;
+  const streak=streakDays();
+  const days=[];
+  for(let i=13;i>=0;i--) days.push(shiftDay(todayKey(),-i));
+  let h='<div class="bkpage">';
+  h+='<div class="topbar" style="padding-left:0;padding-right:0;padding-bottom:6px"><div class="brand"><div class="mark"></div><h1>我的</h1><b>DATA</b></div></div>';
+  const poolN=(typeof POOL!=='undefined'&&POOL&&POOL.list)?POOL.list.length:0;
+  const msPct=poolN?Math.round(b.ms/poolN*1000)/10:0;
+  h+='<div class="mshero"><div class="n">'+b.ms+'</div><div class="t"><b>累计掌握</b><span>词库共 '+poolN+' 词，已拿下 '+msPct+'%</span></div></div>';
+  const run=FEED.session;
+  if(run&&run.n){
+    h+='<div class="c6card" style="border:1px solid rgba(229,176,106,.16);border-radius:16px;padding:12px 14px;margin-bottom:12px">'+
+       '<div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:#e8d3b0;margin-bottom:8px"><b>本场</b><span style="font-size:10px;color:#a68f70">'+run.n+' 词</span></div>'+
+       '<div style="display:flex;text-align:center">'+
+         '<div style="flex:1"><b style="display:block;font-family:Noto Serif SC,serif;font-size:20px;color:#f3d6a4">'+run.n+'</b><i style="font-style:normal;font-size:9.5px;color:#8d765b">刷过</i></div>'+
+         '<div style="flex:1"><b style="display:block;font-family:Noto Serif SC,serif;font-size:20px;color:#f3d6a4">'+(run.mastered||0)+'</b><i style="font-style:normal;font-size:9.5px;color:#8d765b">掌握</i></div>'+
+         '<div style="flex:1"><b style="display:block;font-family:Noto Serif SC,serif;font-size:20px;color:#f3d6a4">'+(run.wrong||0)+'</b><i style="font-style:normal;font-size:9.5px;color:#8d765b">回炉</i></div>'+
+         '<div style="flex:1"><b style="display:block;font-family:Noto Serif SC,serif;font-size:20px;color:#f3d6a4">'+(run.best||0)+'</b><i style="font-style:normal;font-size:9.5px;color:#8d765b">最长连击</i></div>'+
+       '</div></div>';
+  }
+  if(f.badge300){
+    const dd=new Date(f.badge300), ds=(dd.getMonth()+1)+' 月 '+dd.getDate()+' 日';
+    const bn=badgeCount();
+    const BSVG='<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#7a4a0a" stroke-width="1.3"/><path d="M12 7.4l1.35 2.9 3.15.4-2.35 2.2.62 3.1L12 14.4l-2.77 1.6.62-3.1L7.5 10.7l3.15-.4z" fill="#7a4a0a"/><path d="M9 19.5l-1.2 2.2M15 19.5l1.2 2.2" stroke="#7a4a0a" stroke-width="1.2"/></svg>';
+    h+='<div class="badgecard"><div class="seal">'+BSVG+'</div><div class="bt"><b>词神徽章</b><span>每 300 词 1 枚 · 首枚 '+ds+' 解锁</span></div><i class="tag">×'+bn+'</i></div>';
+  }
+  h+='<div class="mestat">'+
+     '<div class="cell"><b>'+f.day.n+'</b><i>今天刷了</i></div>'+
+     '<div class="cell"><b>'+streak+'</b><i>连续天数</i></div>'+
+     '<div class="cell"><b>'+b.ms+'</b><i>已掌握</i></div>'+
+     '<div class="cell"><b>'+due+'</b><i>今天该复习</i></div>'+
+     '<div class="cell"><b>'+f.best+'</b><i>最高连击</i></div>'+
+     '<div class="cell"><b>'+Object.keys(f.like).length+'</b><i>收藏</i></div>'+
+     '</div>';
+  h+='<div class="c6card" style="border:1px solid rgba(229,176,106,.16);border-radius:16px;padding:14px;margin-bottom:12px">'+
+     '<div style="font-size:12.5px;color:#e8d3b0;margin-bottom:10px">记忆强度分布</div>'+
+     memBar('刚认识 0-1 级',b.low,total)+memBar('在记 2-3 级',b.mid,total)+memBar('快记牢 4-5 级',b.high,total)+memBar('已掌握',b.ms,total)+
+     '</div>';
+  h+='<div class="c6card" style="border:1px solid rgba(229,176,106,.16);border-radius:16px;padding:14px;margin-bottom:12px">'+
+     '<div style="font-size:12.5px;color:#e8d3b0;margin-bottom:10px">最近 14 天</div><div class="cal">'+
+     days.map(function(k){
+       const n=f.days[k]||0;
+       return '<div class="d'+(n?' on':'')+(k===todayKey()?' today':'')+'"><b>'+parseKey(k).getDate()+'</b></div>';
+     }).join('')+'</div>'+
+     '<div style="color:#8d765b;font-size:10px;margin-top:8px">有颜色的格子 = 那天刷过词</div>'+
+     '</div>';
+  h+='<div style="color:#8d765b;font-size:10.5px;line-height:1.9;padding:0 4px">'+
+     '掌握标准：第一次答「认识」后不会立刻掌握，先记 1 次，隔 50 张再出现；第二次仍答「认识」才算掌握，7 天后复习。之后每次答「认识」依次排到 30 天、60 天、120 天、240 天，逐次翻倍。中途答「不认识」会清零重来，退回 0 级，10 分钟后再出现，并在本次刷词里 5 张后重来。'+
+     '</div>';
+  h+='</div>';
+  screen().innerHTML=h;
+  setTab('me');
+}
+function memBar(label,val,total){
+  const pct=total?Math.round(val/total*100):0;
+  return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:10.5px;color:#b39d81">'+
+    '<span style="width:92px;flex:none">'+label+'</span>'+
+    '<span style="flex:1;height:5px;border-radius:5px;background:rgba(255,255,255,.07);overflow:hidden"><i style="display:block;height:100%;width:'+pct+'%;background:linear-gradient(90deg,#dcae70,#f4d9a6)"></i></span>'+
+    '<span style="width:30px;text-align:right;flex:none">'+val+'</span></div>';
+}
+
+/* ---------- 事件 ---------- */
+document.addEventListener('click',function(ev){
+  const tab=ev.target.closest('[data-tab]');
+  if(tab){ goTab(tab.dataset.tab); return; }
+
+  const pt=ev.target.closest('[data-point]');
+  if(pt){ togglePoint(pt.dataset.point); return; }
+
+  const addRow=ev.target.closest('[data-add]');
+  if(addRow){ addWord(addRow.dataset.add); return; }
+
+  const bkAct=ev.target.closest('[data-act="unms"]');
+  if(bkAct){
+    const w2=bkAct.dataset.w; const f2=flow();
+    delete f2.ms[w2];
+    const sc=f2.sched[w2]||(f2.sched[w2]={});
+    sc.lv=0; sc.u=0; sc.k=0; sc.seen=sc.seen||1; sc.due=Date.now(); sc.last=Date.now();
+    save(); toast('已取消掌握，回到待复习'); renderBook();
+    return;
+  }
+  const bkRow=ev.target.closest('[data-book]');
+  if(bkRow){
+    const w=bkRow.dataset.book;
+    S.bkOpen=(S.bkOpen===w)?null:w;
+    renderBook();
+    return;
+  }
+
+  const el=ev.target.closest('[data-act]');
+  if(!el) return;
+  const act=el.dataset.act;
+  switch(act){
+    case 'add': showAdd(); break;
+    case 'no': choose(-1); break;
+    case 'yes': choose(1); break;
+    case 'master': choose(2); break;
+    case 'ok': confirmPending(); break;
+    case 'masternext': FEED.mastered=null; advance('up'); break;
+    case 'flipno': confirmPending(-1); break;
+    case 'flipyes': confirmPending(1); break;
+    case 'next': nextCard(); break;
+    case 'fold': foldCard(); break;
+    case 'like': break;
+    case 'bkseg': {
+      S.bkFilter=el.dataset.f; S.bkLimit=60; S.bkOpen=null;
+      renderBook(); break;
+    }
+    case 'bkmore': S.bkLimit=(S.bkLimit||60)+100; renderBook(); break;
+    case 'pointNew': refreshPointGroup(); break;
+    case 'pointUndo': undoPointRefresh(); break;
+    case 'unms': {
+      const w2=el.dataset.w; const f2=flow();
+      delete f2.ms[w2];
+      const sc=f2.sched[w2]||(f2.sched[w2]={});
+      sc.lv=0; sc.u=0; sc.k=0; sc.seen=sc.seen||1; sc.due=Date.now(); sc.last=Date.now();
+      save(); toast('已取消掌握，回到待复习');
+      renderBook(); break;
+    }
+  }
+});
+document.getElementById('sheetX').addEventListener('click',closeSheet);
+document.getElementById('mask').addEventListener('click',closeSheet);
+
+window.__kb=function(h){
+  h=Number(h)||0;
+  document.documentElement.style.setProperty('--kb',h+'px');
+  if(h>40) document.body.classList.add('kb'); else document.body.classList.remove('kb');
+};
+window.__handleBack=function(){
+  try{
+    if(S.sheet){ closeSheet(); return true; }
+    if(FEED.revealed){ foldCard(); return true; }
+    if(S.tab!=='feed'){ goTab('feed'); return true; }
+  }catch(e){}
+  return false;
+};
+/* 转屏/分屏/浏览器地址栏收放后，重算长词字号、圆环中心和点词网格 */
+let __rzTimer=0;
+window.addEventListener('resize',function(){
+  clearTimeout(__rzTimer);
+  __rzTimer=setTimeout(function(){
+    try{
+      if(S.tab==='feed'){
+        fitCardWord();
+        syncBg(runTier(FEED.runN||0), FEED.runN||0);
+      }else if(S.tab==='point'){
+        const lay=pointLayout();
+        if(lay.cols*lay.rows!==(flow().pointSize||0)) ensurePointGroup();
+        renderPoint();
+      }
+    }catch(e){}
+  },180);
+});
+
+(function boot(){
+  const f=flow(), now=Date.now();
+  const resumed=!!(f.runAt && now-f.runAt<10*60*1000 && f.runDay===todayKey());
+  if(resumed){
+    FEED.runN=Number(f.runN)||0;
+  }else{
+    f.combo=0; f.runN=0; f.runAt=0; f.runDay=''; FEED.runN=0;
+  }
+  FEED.badgeAwarded=0; FEED.session={n:0,mastered:0,wrong:0,best:0,recapN:0}; save(true);
+  FEED.cur=nextCardWord();
+  FEED.revealed=false;
+  renderFeed();
+  attachStage();
+  warmNear();
+})();
+</script>
+</body>
+</html>

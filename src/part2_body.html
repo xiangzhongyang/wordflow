@@ -1,0 +1,44 @@
+<body>
+<div class="shell">
+  <div id="screen"></div>
+  <nav class="tabbar" id="tabbar">
+    <div class="tab on" data-tab="feed">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="13" height="14" rx="2.4"/><path d="M8 3.5h11.5a2 2 0 0 1 2 2V17"/></svg>
+      <span>刷词</span>
+    </div>
+    <div class="tab" data-tab="point">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3.2"/><path d="M8 12.2l2.7 2.7 5.6-6"/></svg>
+      <span>点词</span>
+    </div>
+    <div class="tab" data-tab="book">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h9a2 2 0 0 1 2 2v13H7a2 2 0 0 1-2-2z"/><path d="M16 6.5h3v13H9"/></svg>
+      <span>单词本</span>
+    </div>
+    <div class="tab" data-tab="me">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6"/><path d="M4.8 20c.6-3.8 3.5-5.8 7.2-5.8s6.6 2 7.2 5.8"/></svg>
+      <span>我的</span>
+    </div>
+  </nav>
+</div>
+
+<div class="mask" id="mask"></div>
+<div class="sheet" id="sheet">
+  <div class="grip"></div>
+  <div class="sh-head">
+    <div class="t" id="sheetTitle">加一个我不会的词</div>
+    <div class="x" id="sheetX">✕</div>
+  </div>
+  <div class="sh-body" id="sheetBody"></div>
+  <div class="sh-foot" id="sheetFoot"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const RAW = __DICT_JSON__;
+const POOL = __POOL_JSON__;
+const ANT = __ANT_JSON__;
+const MNEM = __MNEM_JSON__;
+</script>
+</body>
+</html>

@@ -1,0 +1,976 @@
+<script>
+/* ================= 基础工具 ================= */
+const pad2=n=>String(n).padStart(2,'0');
+const KEY=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
+const parseKey=k=>{const [y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
+const todayKey=()=>KEY(new Date());
+const shiftDay=(k,n)=>{const d=parseKey(k);d.setDate(d.getDate()+n);return KEY(d)};
+const weekStart=k=>{const d=parseKey(k);const wd=(d.getDay()+6)%7;d.setDate(d.getDate()-wd);return KEY(d)};
+const ymOf=k=>k.slice(0,7);
+const WEEK_CN=['一','二','三','四','五','六','日'];
+const MONTH_CN=['一','二','三','四','五','六','七','八','九','十','十一','十二'];
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+function fmtDay(k,withWeek){
+  const d=parseKey(k);
+  const y = d.getFullYear()===new Date().getFullYear()? '' : d.getFullYear()+'年';
+  const s = y+(d.getMonth()+1)+'月'+d.getDate()+'日';
+  return withWeek ? s+' 周'+WEEK_CN[(d.getDay()+6)%7] : s;
+}
+function relDay(k){
+  const t=todayKey();
+  if(k===t) return '今天';
+  if(k===shiftDay(t,-1)) return '昨天';
+  if(k===shiftDay(t,1)) return '明天';
+  const diff=Math.round((parseKey(k)-parseKey(t))/86400000);
+  if(diff<0&&diff>-30) return Math.abs(diff)+'天前';
+  if(diff>0&&diff<30) return diff+'天后';
+  return '';
+}
+
+/* ================= 本地存储 ================= */
+const LS_KEY='wordflow.v1';
+
+/* 存储后端：APK 里优先用原生 SharedPreferences（最稳），网页里用 localStorage */
+const STORE=(function(){
+  const ns=window.NativeStore;
+  const hasNative=!!(ns && typeof ns.getItem==='function' && typeof ns.setItem==='function');
+  let localOK=false;
+  try{ localStorage.setItem('__probe__','1'); localStorage.removeItem('__probe__'); localOK=true; }catch(e){ localOK=false; }
+  if(hasNative){
+    return {kind:'native', local:localOK,
+      get:k=>ns.getItem(k),
+      set:(k,v)=>ns.setItem(k,v),
+      del:k=>ns.removeItem(k)};
+  }
+  if(localOK){
+    return {kind:'local', local:true,
+      get:k=>localStorage.getItem(k),
+      set:(k,v)=>localStorage.setItem(k,v),
+      del:k=>localStorage.removeItem(k)};
+  }
+  return {kind:'none', local:false, get:()=>null, set:()=>{}, del:()=>{}};
+})();
+
+function readLocal(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+
+function loadDB(){
+  let txt=null;
+  try{ txt=STORE.get(LS_KEY); }catch(e){}
+  if(!txt && STORE.kind==='native'){                          /* 老版本数据迁移 */
+    txt=readLocal(LS_KEY);
+    if(txt){ try{ STORE.set(LS_KEY,txt); }catch(e){} }
+  }
+  try{
+    const raw=JSON.parse(txt);
+    if(raw && typeof raw==='object'){
+      raw.words=raw.words||{}; raw.prog=raw.prog||{}; return raw;
+    }
+  }catch(e){}
+  return {words:{},prog:{},createdAt:Date.now()};
+}
+let DB=loadDB();
+let saveTimer=null;
+function save(now){
+  if(saveTimer) clearTimeout(saveTimer);
+  const doSave=()=>{ try{ STORE.set(LS_KEY,JSON.stringify(DB)); }catch(e){ toast('存储空间不足，建议导出备份'); } };
+  if(now) doSave(); else saveTimer=setTimeout(doSave,60);
+}
+/* ================= 单词统计 =================
+   stats[word] = {a:被收进本子的次数, k:认识次数, u:不认识次数, s:在首页露出过几次}
+   每天的本子互不干扰，同一个词可以被收进很多天，所以用累计计数来体现 */
+(function ensureStats(){
+  if(!DB.stats||typeof DB.stats!=='object') DB.stats={};
+  if(!DB.notes||typeof DB.notes!=='object') DB.notes={};
+  if(!DB.learn||typeof DB.learn!=='object') DB.learn={};   /* 词条「我的笔记」，按小写词形存 */
+  if(!Array.isArray(DB.books)||!DB.books.length||!DB.books[0]||DB.books[0].id!=='default'){
+    const old=(Array.isArray(DB.books)?DB.books:[]).filter(function(b){return b&&b.id&&b.id!=='default'});
+    DB.books=[{id:'default',name:'笔记单词',createdAt:Date.now(),pages:{},custom:false}].concat(old);
+  }
+  DB.books.forEach(function(b){ if(!b.pages||typeof b.pages!=='object') b.pages={}; });
+  if(!DB.rv||typeof DB.rv!=='object') DB.rv={};           /* 每天的复习进度 */   /* 词条「我的笔记」，按小写词形存 */
+  if(DB.statsVersion!==3){
+    const st={};
+    for(const d in DB.words) for(const it of (DB.words[d]||[])){
+      const w=it.w.toLowerCase();
+      const o=st[w]||(st[w]={a:0,k:0,u:0,s:0});
+      o.a++;
+    }
+    for(const d in DB.prog) for(const w in DB.prog[d]){
+      const o=st[w.toLowerCase()]||(st[w.toLowerCase()]={a:0,k:0,u:0,s:0});
+      if(DB.prog[d][w]===1) o.k++; else if(DB.prog[d][w]===-1) o.u++;
+    }
+    DB.stats=st; DB.statsVersion=3;
+    try{ STORE.set(LS_KEY,JSON.stringify(DB)); }catch(e){}
+  }
+})();
+function statOf(w){
+  const o=DB.stats&&DB.stats[w.toLowerCase()];
+  return o||{a:0,k:0,u:0,s:0};
+}
+function bumpStat(w,field,n){
+  if(!DB.stats) DB.stats={};
+  const key=w.toLowerCase();
+  const o=DB.stats[key]||(DB.stats[key]={a:0,k:0,u:0,s:0});
+  o[field]=Math.max(0,(o[field]||0)+(n===undefined?1:n));
+  if(field==='k'&&n>0) markLearned(w);
+  if(field==='u'&&n>0) unmarkLearned(w);
+  return o;
+}
+/* 每天“学会了哪些词”：只要今天点过认识/已掌握就记进来，和是哪个日期的本子无关 */
+function learnMap(){
+  if(!DB.learn||typeof DB.learn!=='object') DB.learn={};
+  return DB.learn;
+}
+function markLearned(w){
+  const k=todayKey(), key=String(w||'').toLowerCase();
+  if(!key) return;
+  const m=learnMap()[k]||(learnMap()[k]={});
+  m[key]=1;
+}
+function unmarkLearned(w){
+  const k=todayKey(), key=String(w||'').toLowerCase();
+  const m=learnMap()[k];
+  if(m&&m[key]) delete m[key];
+}
+/* 某天学会的数量；今天只看今天记下的，历史没有记录时退回旧算法 */
+function learnedOn(k){
+  const m=DB.learn&&DB.learn[k];
+  if(m) return Object.keys(m).length;
+  if(k===todayKey()) return 0;
+  return studiedCount(k);
+}
+/* 学习目标：总词汇目标 / 每日目标 / 起始词汇量（自己已经会的底子） */
+function goalOf(){
+  if(!DB.goal||typeof DB.goal!=='object') DB.goal={};
+  if(!DB.goal.vocab) DB.goal.vocab=10000;
+  if(!DB.goal.daily) DB.goal.daily=400;
+  if(typeof DB.goal.base!=='number') DB.goal.base=4300;
+  return DB.goal;
+}
+/* 真正掌握：同一个词认识次数 > 不认识次数，且确实收进过本子，每个词只算一次 */
+function masteryRate(w){
+  const o=statOf(w), t=(o.k||0)+(o.u||0);
+  if(o.m) return 1;
+  return t?(o.k||0)/t:0;
+}
+function isMastered(w){
+  const o=statOf(w);
+  if(o.f==='k'||o.f==='u'||o.f==='n') return false;   /* 手动改过的状态以手动为准 */
+  if(o.f==='m'||o.m) return true;            /* 手选「已掌握」直接算掌握 */
+  const t=(o.k||0)+(o.u||0);
+  return t>0 && (o.k||0)/t>0.6;
+}
+/* 本子里显示的状态：ms 已掌握 / ok 认识 / no 不认识 / '' 未复习 */
+function wordState(w,pv){
+  const o=statOf(w)||{};
+  if(o.f==='m') return ['ms','已掌握'];
+  if(o.f==='u') return ['no','不认识'];
+  if(o.f==='n') return ['','未复习'];
+  if(o.f==='k') return ['ok','认识'];
+  if(isMastered(w)) return ['ms','已掌握'];
+  if(pv===1) return ['ok','认识'];
+  if(pv===-1) return ['no','不认识'];
+  return ['','未复习'];
+}
+function masteredCount(){
+  let n=0;
+  const st=DB.stats||{};
+  for(const w in st){ const o=st[w]; if(!o) continue;
+    const t=(o.k||0)+(o.u||0);
+    if(o.f==='k'||o.f==='u'||o.f==='n') continue;
+    if(o.f==='m'||o.m){ n++; continue; }
+    if((o.a||0)>0 && t>0 && (o.k||0)/t>0.6) n++; }
+  return n;
+}
+/* 手选「已经掌握」：记一次认识，再打上掌握标记 */
+function markMastered(w){
+  const o=bumpStat(w,'k',1);
+  o.m=1; o.f='m';
+  return o;
+}
+function unmarkMastered(w){
+  const o=statOf(w);
+  if(!o) return;
+  o.m=0;
+}
+/* ================= 考验（独立于复习的一套记录） =================
+   DB.qz[word] = {k:考验里答"认识"的次数, u:答"不认识"的次数, t:最后一次} */
+(function ensureQuiz(){
+  if(!DB.qz||typeof DB.qz!=='object') DB.qz={};
+  /* 老版本考验只记在 qz 里，一次性并进共享的 stats，之后不再重复合并 */
+  if(!DB.qzMerged){
+    for(const w in DB.qz){
+      const o=DB.qz[w]||{};
+      const key=w.toLowerCase();
+      const st=DB.stats[key]||(DB.stats[key]={a:0,k:0,u:0,s:0});
+      st.k=(st.k||0)+(o.k||0); st.u=(st.u||0)+(o.u||0);
+    }
+    DB.qzMerged=1;
+    try{ STORE.set(LS_KEY,JSON.stringify(DB)); }catch(e){}
+  }
+})();
+function qzOf(w){
+  const o=DB.qz&&DB.qz[String(w||'').toLowerCase()];
+  return o||{k:0,u:0,t:0};
+}
+function bumpQz(w,field){
+  if(!DB.qz) DB.qz={};
+  const key=String(w||'').toLowerCase();
+  const o=DB.qz[key]||(DB.qz[key]={k:0,u:0,t:0});
+  o[field]=(o[field]||0)+1; o.t=Date.now();
+  save(true); return o;
+}
+/* 不认识占比：和复习共用 stats 的 k/u，拉普拉斯平滑，没标记过按一半算 */
+function qzRatio(w){
+  const o=statOf(w); const n=(o.k||0)+(o.u||0);
+  return ((o.u||0)+1)/(n+2);
+}
+/* 本子里出现过的所有词（去重，保留第一次的写法） */
+function quizPool(){
+  const out=[], seen=new Set();
+  for(const d in DB.words) for(const it of (DB.words[d]||[])){
+    const lw=String(it.w||'').toLowerCase();
+    if(!lw||seen.has(lw)) continue; seen.add(lw); out.push(it.w);
+  }
+  return out;
+}
+function quizTotals(){
+  let words=0, k=0, u=0, never=0;
+  for(const w in (DB.qz||{})){ const o=DB.qz[w]; if(!o) continue; words++; k+=o.k||0; u+=o.u||0; }
+  const pool=quizPool();
+  for(const w of pool){ if(!DB.qz||!DB.qz[w.toLowerCase()]) never++; }
+  return {words:words,k:k,u:u,never:never,pool:pool.length};
+}
+function dayWords(k){ return DB.words[k]||[] }
+function dayProg(k){ return DB.prog[k]||{} }
+function countKnown(k){ const p=dayProg(k),ws=dayWords(k); return ws.filter(x=>p[x.w]===1).length }
+/* 今日已学：过了复习，并且这个词累计「认识」次数大于「不认识」才算学会 */
+function studiedCount(k){
+  const p=DB.prog[k]||{}, ws=dayWords(k);
+  let n=0;
+  for(let i=0;i<ws.length;i++){
+    const w=ws[i].w;
+    if(!p[w]) continue;
+    if(isMastered(w)) n++;
+  }
+  return n;
+}
+function countUnknown(k){ const p=dayProg(k),ws=dayWords(k); return ws.filter(x=>p[x.w]===-1).length }
+function allWordCount(){ return Object.values(DB.words).reduce((a,b)=>a+b.length,0) }
+
+function addWord(day,w,custom){
+  const ws=DB.words[day]||(DB.words[day]=[]);
+  if(ws.some(x=>x.w.toLowerCase()===w.toLowerCase())) return false;
+  ws.push({w:w,c:custom||null,t:Date.now()});
+  bumpStat(w,'a',1);
+  bumpStat(w,'s',0);          /* 已经收进来了，不再累计「露出未添加」 */
+  if(DB.stats[w.toLowerCase()]) DB.stats[w.toLowerCase()].s=0;
+  save(true); return true;
+}
+function removeWord(day,w){
+  DB.words[day]=(DB.words[day]||[]).filter(x=>x.w!==w);
+  if(DB.prog[day]) delete DB.prog[day][w];
+  if(!DB.words[day].length) delete DB.words[day];
+  bumpStat(w,'a',-1);
+  save(true);
+}
+
+/* ================= 词典索引 ================= */
+const TAG_CN={zk:'中考',gk:'高考',cet4:'四级',cet6:'六级',ky:'考研',toefl:'托福',ielts:'雅思',gre:'GRE'};
+let IDX=new Map(), LOW=[], FIRST=new Map(), FORMS=new Map();
+(function buildIndex(){
+  for(let i=0;i<RAW.length;i++){
+    const e=RAW[i], w=e[0].toLowerCase();
+    IDX.set(w,e); LOW.push(w);
+    const c=w[0]; if(!FIRST.has(c)) FIRST.set(c,[]); FIRST.get(c).push(i);
+  }
+})();
+let FORM_INFO=null;   /* 这次搜索命中的是某个词的变形，给界面提示用 */
+let FUZZY_INFO=null;  /* 这次搜索是「拼写打错 / 少打字母」的模糊结果 */
+
+/* 拼写兜底：词典没直接收录这个词形时，按常见词尾反推原形 */
+function lemmaCandidates(q){
+  const out=[];
+  const push=function(x){ if(x&&x.length>=2&&out.indexOf(x)<0) out.push(x) };
+  if(q.endsWith('ies')) push(q.slice(0,-3)+'y');
+  if(q.endsWith('ied')) push(q.slice(0,-3)+'y');
+  if(q.endsWith('ves')){ push(q.slice(0,-3)+'f'); push(q.slice(0,-3)+'fe'); }
+  if(q.endsWith('es')) push(q.slice(0,-2));
+  if(q.endsWith('s')&&!q.endsWith('ss')) push(q.slice(0,-1));
+  if(q.endsWith('ed')){
+    push(q.slice(0,-2)); push(q.slice(0,-1));
+    if(q.length>4&&q[q.length-3]===q[q.length-4]) push(q.slice(0,-3));
+  }
+  if(q.endsWith('ing')){
+    push(q.slice(0,-3)); push(q.slice(0,-3)+'e');
+    if(q.length>5&&q[q.length-4]===q[q.length-5]) push(q.slice(0,-4));
+  }
+  if(q.endsWith('ly')) push(q.slice(0,-2));
+  if(q.endsWith('est')){ push(q.slice(0,-3)); push(q.slice(0,-2)); }
+  else if(q.endsWith('er')){ push(q.slice(0,-2)); push(q.slice(0,-1)); }
+  return out;
+}
+const DICT_SIZE=RAW.length;
+function getEntry(w){ return IDX.get(String(w||'').toLowerCase())||null }
+function prefixIndex(q){
+  let lo=0,hi=LOW.length;
+  while(lo<hi){ const mid=(lo+hi)>>1; if(LOW[mid]<q) lo=mid+1; else hi=mid; }
+  return lo;
+}
+function searchDict(q,limit){
+  q=(q||'').trim().toLowerCase(); limit=limit||40;
+  FORM_INFO=null; FUZZY_INFO=null;
+  if(!q){ return RAW.slice(0,limit).map((e,i)=>e); }
+  const out=[], seen=new Set();
+  const vs=spellVariants(q);
+  /* 先看是不是某个词的变形（过去式 / 复数 / 分词…），命中就把原形排最前 */
+  let hit=null, hitLabel='';
+  for(let v=0;v<vs.length && !hit;v++){
+    const fm=FORMS.get(vs[v]);
+    if(fm){ hit=fm.e; hitLabel=fm.k; }
+  }
+  if(hit){ FORM_INFO={q:q,base:hit[0],label:hitLabel}; out.push(hit); seen.add(hit[0].toLowerCase()); }
+  if(!hit){
+    const cands=[];
+    for(let v=0;v<vs.length;v++){
+      lemmaCandidates(vs[v]).forEach(function(c){ if(cands.indexOf(c)<0) cands.push(c); });
+    }
+    for(let i=0;i<cands.length;i++){
+      const be=IDX.get(cands[i]);
+      if(be){ FORM_INFO={q:q,base:be[0],label:'原形'}; out.push(be); seen.add(cands[i]); break; }
+    }
+  }
+  /* 词组：连字符 ↔ 空格 归一后直接命中，排最前 */
+  for(let v=0;v<vs.length;v++){
+    const pe=IDX.get(vs[v]);
+    if(pe && !seen.has(vs[v]) && vs[v].indexOf(' ')>-1){ out.unshift(pe); seen.add(vs[v]); }
+  }
+  const st=prefixIndex(q);
+  for(let i=st;i<LOW.length && LOW[i].startsWith(q) && out.length<limit;i++){
+    out.push(RAW[i]); seen.add(LOW[i]);
+  }
+  if(out.length<limit && q.length>=2){
+    for(let i=0;i<LOW.length && out.length<limit;i++){
+      if(seen.has(LOW[i])) continue;
+      if(LOW[i].includes(q)){ out.push(RAW[i]); seen.add(LOW[i]); }
+    }
+  }
+  /* 打错 / 少打字母：按编辑距离找最接近的写法（breek → break） */
+  if(!out.length && q.length>=3){
+    const cand=[];
+    /* 只扫首字母相同、或首字母是查询第二个字母的桶：
+       拼写错误不会把首字母完全换掉，没必要每次扫描全部 7 万词。 */
+    const buckets=[];
+    if(FIRST.has(q[0])) buckets.push(FIRST.get(q[0]));
+    if(q.length>1&&q[1]!==q[0]&&FIRST.has(q[1])) buckets.push(FIRST.get(q[1]));
+    for(let b=0;b<buckets.length;b++){
+      const arr=buckets[b];
+      for(let j=0;j<arr.length;j++){
+        const i=arr[j], w=LOW[i];
+        if(w.indexOf(' ')>=0||w.indexOf('-')>=0) continue;
+        if(Math.abs(w.length-q.length)>2) continue;
+        if(w[0]!==q[0]&&!(q.length>1&&w[0]===q[1])) continue;
+        const d=dam(q,w,2);
+        if(d<=2) cand.push({e:RAW[i],d:d});
+      }
+    }
+    cand.sort(function(a,b){
+      if(a.d!==b.d) return a.d-b.d;
+      const fa=(a.e[6]?20:0)+(a.e[7]?12:0)+(a.e[5]?8:0);
+      const fb=(b.e[6]?20:0)+(b.e[7]?12:0)+(b.e[5]?8:0);
+      if(fa!==fb) return fb-fa;
+      return Math.abs(a.e[0].length-q.length)-Math.abs(b.e[0].length-q.length)||a.e[0].localeCompare(b.e[0]);
+    });
+    for(let k=0;k<cand.length&&out.length<Math.min(limit,24);k++){
+      const w=cand[k].e[0].toLowerCase();
+      if(seen.has(w)) continue;
+      out.push(cand[k].e); seen.add(w);
+    }
+    if(out.length) FUZZY_INFO={q:q};
+  }
+  return out;
+}
+
+/* 词形变化 */
+const EX_CN={p:'过去式',d:'过去分词',i:'现在分词',r:'比较级',t:'最高级',s:'复数',3:'第三人称单数',0:'原形',1:'原形变体'};
+function parseExchange(ex){
+  if(!ex) return [];
+  return ex.split('/').map(seg=>{
+    const p=seg.split(':'); if(p.length<2||!p[1]) return null;
+    return {k:EX_CN[p[0]]||p[0], v:p[1]};
+  }).filter(Boolean);
+}
+
+/* 释义行解析 */
+const POS_SET=new Set(['n','v','vt','vi','adj','adv','prep','conj','pron','num','int','art','aux','abbr','pl','a','ad','interj','part','det']);
+
+/* 词形反查表：sprayed → spray（过去式），running → run（现在分词）…… */
+(function buildForms(){
+  for(let i=0;i<RAW.length;i++){
+    const e=RAW[i];
+    parseExchange(e[4]).forEach(function(f){
+      const v=String(f.v||'').toLowerCase();
+      if(!v||v===e[0].toLowerCase()) return;
+      if(!FORMS.has(v)) FORMS.set(v,{e:e,k:f.k});
+    });
+  }
+})();
+function parseTranslation(tr){
+  if(!tr) return [];
+  const out=[], seenKeys={};
+  const res=tr.split('\n').map(line=>{
+    line=line.trim(); if(!line) return null;
+    let pos='', body=line;
+    const m=line.match(/^\[([^\]]{1,12})\]\s*(.*)$/);
+    if(m){ pos=m[1]; body=m[2]; }
+    else{
+      const m2=line.match(/^([a-zA-Z]{1,6}\.)\s*(.*)$/);
+      if(m2){ pos=m2[1].replace('.',''); body=m2[2]; }
+    }
+    if(!body) return null;
+    let senses=body.split(/[,，;；]\s*/).filter(Boolean).map(function(x){return x.trim()}).filter(Boolean);
+    const key=senses.slice().sort().join('|')+'#'+senses.length;
+    if(seenKeys[key]) return null;
+    seenKeys[key]=1;
+    return {pos:pos, senses:senses};
+  }).filter(Boolean);
+  return res;
+}
+
+/* 相关词：同族 / 形近 / 近音 */
+function lev(a,b,max){
+  const la=a.length,lb=b.length;
+  if(Math.abs(la-lb)>max) return max+1;
+  let prev=new Array(lb+1), cur=new Array(lb+1);
+  for(let j=0;j<=lb;j++) prev[j]=j;
+  for(let i=1;i<=la;i++){
+    cur[0]=i; let rowMin=i;
+    for(let j=1;j<=lb;j++){
+      const cost=a[i-1]===b[j-1]?0:1;
+      cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+cost);
+      if(cur[j]<rowMin) rowMin=cur[j];
+    }
+    if(rowMin>max) return max+1;
+    const t=prev; prev=cur; cur=t;
+  }
+  return prev[lb];
+}
+/* 带「相邻字母写反」的编辑距离：recieve ↔ receive 只算 1 步 */
+function dam(a,b,max){
+  const la=a.length,lb=b.length;
+  if(Math.abs(la-lb)>max) return max+1;
+  const d=[];
+  for(let i=0;i<=la;i++){ d[i]=[i]; }
+  for(let j=0;j<=lb;j++) d[0][j]=j;
+  for(let i=1;i<=la;i++){
+    for(let j=1;j<=lb;j++){
+      const cost=a[i-1]===b[j-1]?0:1;
+      d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+cost);
+      if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1]) d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1);
+    }
+  }
+  return d[la][lb];
+}
+const relCache=new Map();
+function related(e){
+  const w=e[0].toLowerCase();
+  if(relCache.has(w)) return relCache.get(w);
+  const bucket=FIRST.get(w[0])||[];
+  const roots=[], similar=[], sounds=[];
+  const ph=(e[1]||'').replace(/[ˈˌː\/]/g,'');
+  for(const i of bucket){
+    const o=RAW[i], ow=o[0].toLowerCase();
+    if(ow===w) continue;
+    if(Math.abs(ow.length-w.length)>9) continue;
+    // 同族词：短词是长词的前缀（长度≥4），或公共前缀≥5且词尾只差1-2个字母
+    if(roots.length<7){
+      const minLen=Math.min(ow.length,w.length);
+      const short=ow.length<=w.length?ow:w, long=ow.length<=w.length?w:ow;
+      let c=0; while(c<minLen && w[c]===ow[c]) c++;
+      const isPrefix = (short===long.slice(0,short.length) && short.length>=4);
+      const stem=short.endsWith('e')?short.slice(0,-1):short;
+      const SUF=['ance','ence','ment','tion','sion','ity','ous','ive','ally','ly','ness','ish','ing','ed','er','or','ist','ism','able','ible','ful','less','ize','ise','ate','ary','al'];
+      const suffixHit = stem.length>=4 && SUF.some(x=>long===stem+x);
+      const sameStem = c>=5 && c>=minLen-3 && Math.abs(ow.length-w.length)<=2 && minLen>=7;
+      if(isPrefix||suffixHit||sameStem) roots.push(o[0]);
+    }
+    // 形近词：编辑距离 <=2（先按长度卡掉大部分，再算编辑距离）
+    if(similar.length<8 && ow.length>2 && Math.abs(ow.length-w.length)<=2 && lev(w,ow,2)<=2) similar.push(o[0]);
+    // 近音词：音标前两位一致 + 音标编辑距离 <=3
+    if(sounds.length<6 && ph && ph.length>=2 && o[0].length>=4){
+      const oph=(o[1]||'').replace(/[ˈˌː\/]/g,'');
+      if(oph && oph.length>=2 && oph.slice(0,2)===ph.slice(0,2) && oph!==ph
+         && Math.abs(oph.length-ph.length)<=2 && lev(ph,oph,2)<=2) sounds.push(o[0]);
+    }
+  }
+  const rset=new Set(roots);
+  const sim2=similar.filter(x=>!rset.has(x));
+  const s2set=new Set(sim2);
+  const snd2=sounds.filter(x=>!rset.has(x)&&!s2set.has(x));
+  const r={roots,similar:sim2,sounds:snd2};
+  relCache.set(w,r);
+  return r;
+}
+
+/* ================= 词条渲染 ================= */
+function statBits(w){
+  const o=statOf(w);
+  const bits=[];
+  if(o.a) bits.push('收过 '+o.a+' 次');
+  if(o.k) bits.push('认识 '+o.k+' 次');
+  if(o.u) bits.push('不认识 '+o.u+' 次');
+  return bits.join(' · ');
+}
+/* 词组反查：descend → descend on / descend from … */
+let COLLO=null;
+function colloMap(){
+  if(COLLO) return COLLO;
+  COLLO={};
+  for(let i=0;i<RAW.length;i++){
+    const e=RAW[i], w=e[0];
+    if(w.indexOf(' ')<0) continue;
+    const parts=w.toLowerCase().split(/\s+/);
+    const cm=phraseZh(e[2]);
+    if(!cm) continue;
+    for(let j=0;j<parts.length;j++){
+      const k=parts[j];
+      if(!k||k.length<2) continue;
+      const arr=COLLO[k]||(COLLO[k]=[]);
+      if(arr.length>=45) continue;
+      if(arr.some(x=>x.p.toLowerCase()===w.toLowerCase())) continue;
+      arr.push({p:w,cm:cm,head:j===0});
+    }
+  }
+  for(const k in COLLO){
+    COLLO[k].sort(function(a,b){
+      if(a.head!==b.head) return a.head?-1:1;
+      return a.p.length-b.p.length || a.p.localeCompare(b.p);
+    });
+  }
+  return COLLO;
+}
+function phraseZh(tr){
+  const line=((tr||'').split('\n').map(function(x){return x.trim()}).filter(Boolean)[0]||'');
+  return line.replace(/^\[[^\]]*\]\s*/,'').replace(/^(n|v|vt|vi|a|ad|adv|adj|prep)\.\s*/i,'').replace(/\s+/g,' ').slice(0,40);
+}
+function collocationsOf(w){
+  const m=colloMap(), k=String(w||'').toLowerCase();
+  const arr=m[k]||[];
+  return arr.slice(0,6);
+}
+
+/* 例句里的每个英文词都包成可点的小块，点了查它的词条 */
+function exampleSentenceHTML(en){
+  if(!en) return '';
+  return String(en).split(/([A-Za-z][A-Za-z'\-]*)/).map(function(seg){
+    if(!/^[A-Za-z]/.test(seg)) return esc(seg);
+    return '<span class="exw" data-exw="'+esc(seg)+'">'+esc(seg)+'</span>';
+  }).join('');
+}
+/* 连字符 / 空格 两种写法互相归一：central-bank ↔ central bank */
+function spellVariants(q){
+  const out=[q];
+  const push=function(x){ x=x.replace(/\s+/g,' ').trim(); if(x&&out.indexOf(x)<0) out.push(x); };
+  if(/[-\u2013\u2014]/.test(q)) push(q.replace(/[-\u2013\u2014]/g,' '));
+  if(q.indexOf(' ')>-1) push(q.replace(/ /g,'-'));
+  return out;
+}
+/* 点到的词可能是变形，按原形查 */
+function resolveWord(w){
+  let base=String(w||'').toLowerCase();
+  if(!base) return null;
+  const vs=spellVariants(base);
+  for(let v=0;v<vs.length;v++){
+    const lw=vs[v];
+    if(IDX.has(lw)) return IDX.get(lw);
+    const fm=FORMS.get(lw); if(fm) return fm.e;
+  }
+  const cands=[];
+  for(let v=0;v<vs.length;v++){
+    lemmaCandidates(vs[v]).forEach(function(c){ if(cands.indexOf(c)<0) cands.push(c); });
+  }
+  for(let i=0;i<cands.length;i++){ const e=IDX.get(cands[i]); if(e) return e; }
+  return null;
+}
+
+
+/* ===== 例句里的「句中义」：判断这个词在这句里取哪个意思 ===== */
+function normPos(pos){
+  pos=(pos||'').toLowerCase().replace(/\./g,'').trim();
+  if(!pos) return '';
+  if(pos==='n'||pos==='u'||pos==='c') return 'n';
+  if(pos==='v'||pos==='vt'||pos==='vi'||pos==='vg'||pos==='aux') return 'v';
+  if(pos==='a'||pos==='adj'||pos==='s') return 'a';
+  if(pos==='ad'||pos==='adv'||pos==='r') return 'adv';
+  if(pos==='prep'||pos==='pr') return 'prep';
+  if(pos==='conj'||pos==='c') return 'conj';
+  return pos;
+}
+function posHintFromSentence(en,w){
+  const low=' '+(en||'').toLowerCase().replace(/[^a-z'\- ]/g,' ')+' ';
+  const lw=(w||'').toLowerCase();
+  let before='', after='';
+  const i=low.indexOf(' '+lw+' ');
+  if(i>=0){
+    const pre=low.slice(0,i).trim().split(/\s+/); before=pre[pre.length-1]||'';
+    const post=low.slice(i+lw.length+1).trim().split(/\s+/); after=post[0]||'';
+  }
+  if(/ly$/.test(lw)) return 'adv';
+  if(/^(ed|ing)$/.test(lw.slice(-2))) return 'v';
+  if(/^(to|can|could|will|would|shall|should|may|might|must|do|does|did|don't|doesn't|didn't|can't|won't|'ll|'d|let|please)$/.test(before)) return 'v';
+  if(/^(is|are|was|were|be|been|being|am|very|more|most|so|too|quite|rather|really)$/.test(before)) return 'a';
+  if(/^(the|a|an|this|that|these|those|my|his|her|its|their|our|your|some|any|no|every|each|another)$/.test(before)) return 'n';
+  if(before&&/^(i|we|they|he|she|it|you)$/.test(before)) return 'v';
+  return '';
+}
+/* ===== 当词典义项对不上句子时：从译文里抠出这个词在本句对应的说法 ===== */
+const ZH_STOP_EN={the:1,a:1,an:1,and:1,or:1,but:1,of:1,to:1,in:1,on:1,at:1,for:1,with:1,from:1,by:1,as:1,is:1,are:1,was:1,were:1,be:1,been:1,being:1,it:1,its:1,this:1,that:1,these:1,those:1,he:1,she:1,they:1,we:1,you:1,i:1,his:1,her:1,their:1,our:1,your:1,my:1,me:1,us:1,them:1,him:1,not:1,no:1,do:1,does:1,did:1,will:1,would:1,can:1,could:1,may:1,might:1,must:1,should:1,have:1,has:1,had:1,if:1,then:1,than:1,so:1,such:1,very:1,more:1,most:1,also:1,just:1,only:1,when:1,while:1,which:1,who:1,whom:1,whose:1,where:1,why:1,how:1,what:1,all:1,any:1,some:1,each:1,every:1,both:1,either:1,neither:1};
+const ZH_FUNC=['我们','你们','他们','她们','它们','自己','大家','人们','可能','可以','已经','正在','没有','无法','不能','不会','不要','这个','那个','这些','那些','其中','以及','而且','但是','然而','因为','所以','如果','虽然','然后','于是','就是','还是','只是','非常','十分','比较','一个','一种','一下','什么','怎么','这样','那样','东西','事情','时候','地方','方式','一起','之后','之前','现在','今天','那里','这里','同时','其实','另外','比如','例如','不过','因此','从而','并且','或者','还有','所有','很多','许多','一些','一点'];
+const ZH_CHAR_STOP='的地得了着过是在把被会要就都也不没很更最又还才让使给对从向于和与及或而但却则其之所以为等各每该此那这我你他她它们您上下里外中前后时';
+function lemmaList(t){
+  const out=[t];
+  const add=function(x){ if(x&&x.length>=2&&out.indexOf(x)<0) out.push(x); };
+  if(/ies$/.test(t)) add(t.slice(0,-3)+'y');
+  if(/es$/.test(t)) add(t.slice(0,-2));
+  if(/s$/.test(t)&&!/ss$/.test(t)) add(t.slice(0,-1));
+  if(/ing$/.test(t)){ add(t.slice(0,-3)); add(t.slice(0,-3)+'e'); if(/([bdgklmnprtvz])\1ing$/.test(t)) add(t.slice(0,-4)); }
+  if(/ed$/.test(t)){ add(t.slice(0,-2)); add(t.slice(0,-1)); if(/([bdgklmnprtvz])\1ed$/.test(t)) add(t.slice(0,-3)); }
+  return out;
+}
+function entryLemma(t){
+  const ls=lemmaList(String(t||'').toLowerCase());
+  for(let i=0;i<ls.length;i++){ const e=IDX.get(ls[i]); if(e) return e; }
+  return null;
+}
+function zhSenses(e){
+  const out=[];
+  parseTranslation(e[2]).forEach(function(L){
+    L.senses.forEach(function(s){
+      s=String(s).replace(/（[^）]*）/g,'').replace(/[（(]/g,'').trim();
+      if(s.length>=2&&s.length<=8&&!/[A-Za-z0-9]/.test(s)) out.push(s);
+    });
+  });
+  return out;
+}
+function contextGloss(e){
+  const exs=e[8];
+  const en=Array.isArray(exs)?(exs[0]||''):'';
+  const zh=Array.isArray(exs)?(exs[1]||''):'';
+  if(!en||!zh) return null;
+  const toks=[]; const re=/[A-Za-z']+/g; let m;
+  while((m=re.exec(en))) toks.push(m[0].toLowerCase());
+  const tw=String(e[0]).toLowerCase();
+  const ti=toks.indexOf(tw);
+  if(ti<0) return null;
+  let pos=0; const anchors=[];
+  for(let i=0;i<toks.length;i++){
+    const t=toks[i];
+    if(t===tw||ZH_STOP_EN[t]) continue;
+    const en2=entryLemma(t); if(!en2) continue;
+    const cs=zhSenses(en2); let best=null;
+    for(let k=0;k<cs.length;k++){
+      const j=zh.indexOf(cs[k],pos);
+      if(j<0) continue;
+      if(!best||j<best.j||(j===best.j&&cs[k].length>best.cn.length)) best={j:j,end:j+cs[k].length,cn:cs[k],i:i};
+    }
+    if(best){ anchors.push(best); pos=best.end; }
+  }
+  let pe=null,ne=null;
+  anchors.forEach(function(a){ if(a.i<ti&&(!pe||a.i>pe.i)) pe=a; if(a.i>ti&&(!ne||a.i<ne.i)) ne=a; });
+  if(!pe&&!ne) return null;
+  let gs=0,ge=zh.length;
+  if(pe&&ne){ gs=pe.end; ge=ne.j; }
+  else if(pe){
+    const tail=zh.slice(pe.end); const mm=tail.search(/[，。；！？：]/); ge=pe.end+(mm>=0?mm:Math.min(12,tail.length));
+  }else{
+    const head=zh.slice(0,ne.j); const beg=Math.max(head.lastIndexOf('，'),head.lastIndexOf('。'),head.lastIndexOf('；'),head.lastIndexOf('：')); gs=beg+1; ge=ne.j;
+  }
+  /* 词后面的英文词，如果它的中文意思出现在这段空隙里，说明是它的地盘，切掉 */
+  for(let j=ti+1;j<toks.length&&ge>gs;j++){
+    const t=toks[j]; if(t===tw||ZH_STOP_EN[t]) continue;
+    const en2=entryLemma(t); if(!en2) continue;
+    const cs=zhSenses(en2);
+    for(let k=0;k<cs.length;k++){
+      const at=zh.indexOf(cs[k],gs);
+      if(at>=0&&at<ge&&at+cs[k].length<=ge){ ge=at; break; }
+    }
+  }
+  let span=zh.slice(gs,ge);
+  span=span.replace(new RegExp('['+ZH_CHAR_STOP+']','g'),'|');
+  ZH_FUNC.forEach(function(f){ span=span.split(f).join('|'); });
+  span=span.replace(/[^\u4e00-\u9fa5|]/g,'|');
+  let parts=span.split('|').filter(Boolean);
+  parts=parts.filter(function(x){
+    x=x.replace(new RegExp('^['+ZH_CHAR_STOP+']+','g'),'').replace(new RegExp('['+ZH_CHAR_STOP+']+$','g'),'');
+    return x.length>=1&&x.length<=4;
+  });
+  if(!parts.length||!pe||!ne||parts.length!==1) return null;   /* 只认夹在两个已知词之间、干净的一段 */
+  const cand=parts[0];
+  if(cand.length<2||cand.length>4) return null;
+  if(/[一二三四五六七八九十百千万亿两零]/.test(cand)) return null;
+  if(/^(由|在|对|向|从|给|把|被|为|与|和|及|或|而|但|却|则|就|都|也|还|又|才|很|更|最|不|没|将|会|要|能|可|应|让|使|每|各|某)/.test(cand)) return null;
+  if(/[个位条张件种批组份项次场]/.test(cand)) return null;
+  const bad=['您','你','我','他','她','它','我们','你们','他们','她们','它们','谁','这个','那个','这里','那里','现在','今天','人们','大家'];
+  if(bad.indexOf(cand)>=0) return null;
+  for(let i=0;i<anchors.length;i++){ if(anchors[i].cn.indexOf(cand)>=0||cand.indexOf(anchors[i].cn)>=0) return null; }
+  return cand;
+}
+/* 选一个最贴合本句中文译文的义项 */
+function senseInSentence(e){
+  if(!e) return null;
+  const w=e[0], tr=e[2];
+  const exs=e[8];
+  const en=Array.isArray(exs)?(exs[0]||''):String(exs||'');
+  const zh=Array.isArray(exs)?(exs[1]||''):'';
+  const lines=parseTranslation(tr);
+  if(!lines.length) return null;
+  const zhc=(zh||'').replace(/[^\u4e00-\u9fa5]/g,'');
+  const hint=posHintFromSentence(en,w);
+  let best=null;
+  lines.forEach(function(L,li){
+    const np=normPos(L.pos);
+    L.senses.forEach(function(s,si){
+      let core=String(s).replace(/（[^）]*）/g,'').replace(/[（(]/g,'').trim();
+      if(core.length>2) core=core.replace(/[的地得]$/,'');
+      if(/人名|地名|姓氏|商标|缩写|简称|代号|俚语|方言|网络用语/.test(core)) return;
+      if(!core) return;
+      let sc=0;
+      if(core.length===1){
+        if(w.length>=2 && np && 'nva'.indexOf(np.charAt(0))>=0 && zhc && zhc.indexOf(core)>=0 && '的了是在有和与及或把被让给对于从向为以就都也还很最不没这那你我他她它一二三四五六七八九十'.indexOf(core)<0 && (!hint||np===hint)) sc+=45;
+      }
+      else if(zhc && zhc.indexOf(core)>=0) sc+=core.length*40;
+      else if(zhc){
+        let hit=0; for(let k=0;k<core.length;k++){ if(zhc.indexOf(core.charAt(k))>=0) hit++; }
+        if(hit===core.length) sc+=core.length*12+30;
+      }
+      if(hint && np===hint) sc+=25;
+      sc-=li*3+si*1;
+      if(!best||sc>best.sc) best={pos:L.pos,np:np,sense:core,sc:sc};
+    });
+  });
+  if(!best) return null;
+  if(best.sc<40){                   /* 义项对不上就不硬猜，只试本句里的固定搭配 */
+    const ph=phraseInSentence(e,en,zh);
+    if(ph) return ph;
+    return null;
+  }
+  return best;
+}
+/* 以某个词开头的词组（用于判断本句里的搭配），只收 2~4 个词的短语 */
+let PHMAP=null;
+function phraseHeadMap(){
+  if(PHMAP) return PHMAP;
+  PHMAP=Object.create(null);
+  for(let i=0;i<RAW.length;i++){
+    const e=RAW[i], w=e[0];
+    if(w.indexOf(' ')<0||w.indexOf('-')>=0) continue;
+    const parts=w.toLowerCase().split(/\s+/);
+    if(parts.length<2||parts.length>4) continue;
+    const cm=phraseZh(e[2]); if(!cm) continue;
+    const k=parts[0]; const arr=PHMAP[k]||(PHMAP[k]=[]);
+    if(arr.some(function(x){return x.p.toLowerCase()===w.toLowerCase()})) continue;
+    arr.push({p:w,cm:cm});
+  }
+  return PHMAP;
+}
+/* 这个词在本句里是不是某个固定词组的一部分，直接给词组的意思 */
+function phraseInSentence(e,en,zh){
+  const low=' '+String(en||'').toLowerCase().replace(/[^a-z'\- ]/g,' ')+' ';
+  const arr=(phraseHeadMap()[String(e[0]).toLowerCase()]||[]);
+  const zhc=String(zh||'').replace(/[^\u4e00-\u9fa5]/g,'');
+  for(let i=0;i<arr.length;i++){
+    const p=arr[i].p, cm=arr[i].cm;
+    if(!p||!cm) continue;
+    if(p.toLowerCase().split(/\s+/).length<2) continue;
+    if(low.indexOf(' '+p.toLowerCase()+' ')<0) continue;
+    return {pos:'',np:'',sense:cm.replace(/[.]+/g,'…'),phrase:p};
+  }
+  return null;
+}
+
+function entryHTML(e,opt){
+  opt=opt||{};
+  if(!e) return '';
+  const [w,ph,tr,dfn,ex,tags,co,ox,exs]=e;
+  const lines=parseTranslation(tr);
+  const forms=parseExchange(ex);
+  const rel=opt.related?related(e):null;
+  let h='<div class="entry">';
+  h+='<div class="e-head"><div style="flex:1;min-width:0">';
+  h+='<div class="e-w">'+esc(w)+'</div>';
+  h+='<div class="e-ph">'+(ph?'<span>'+esc(ph)+'</span>':'')+'</div>';
+  const sb=statBits(w);
+  if(sb) h+='<div class="e-stat">'+sb+'</div>';
+  h+='</div></div>';
+  const pills=[];
+  if(co>=3) pills.push('<span class="pill">柯林斯 '+'★'.repeat(Math.min(5,co))+'</span>');
+  if(ox) pills.push('<span class="pill">牛津核心</span>');
+  (tags||[]).forEach(t=>{ if(TAG_CN[t]) pills.push('<span class="pill grey">'+TAG_CN[t]+'</span>') });
+  if(pills.length) h+='<div class="e-tags">'+pills.join('')+'</div>';
+
+  if(lines.length){
+    h+='<div class="e-sec"><h4>释义</h4>';
+    for(const L of lines){
+      h+='<div class="sense">'+(L.pos?'<span class="pos">'+esc(L.pos)+'</span>':'')+
+         '<span class="s">'+L.senses.map((x,i)=>(i? ' <em>·</em> ':'')+esc(x)).join('')+'</span></div>';
+    }
+    h+='</div>';
+  }
+  if(exs && opt.ex!==false){
+    const en=Array.isArray(exs)?(exs[0]||''):String(exs);
+    const zh=Array.isArray(exs)?(exs[1]||''):'';
+    if(en){
+      const si=(Array.isArray(e[9])&&e[9][0])?{sense:e[9][0],pos:e[9][1]}:senseInSentence(e);
+      h+='<div class="e-sec"><h4>例句</h4><div class="e-ex"><div class="en">'+exampleSentenceHTML(en)+'</div>'+
+         (zh?'<div class="zh">'+esc(zh)+'</div>':'')+
+         (si?'<div class="sense-in"><span class="sl">句中义</span>'+(si.phrase?'<em class="ph">'+esc(si.phrase)+'</em> ':'')+(si.pos?'<b>'+esc(si.pos)+'.</b> ':'')+esc(si.sense)+'</div>':'')+
+         '</div></div>';
+    }
+  }
+  if(opt.related!==false){
+    const cols=collocationsOf(e[0]);
+    if(cols.length){
+      h+='<div class="e-sec"><h4>词组</h4><div class="collo">';
+      cols.forEach(function(c){
+        h+='<div class="collo-row" data-open="'+esc(c.p)+'"><span class="cw">'+esc(c.p)+'</span><span class="cm">'+esc(c.cm)+'</span></div>';
+      });
+      h+='</div></div>';
+    }
+  }
+  if(forms.length){
+    h+='<div class="e-sec"><h4>词形变化</h4><div class="e-forms">';
+    forms.forEach(f=>{ h+='<i><b>'+esc(f.k)+'</b> '+esc(f.v)+'</i>' });
+    h+='</div></div>';
+  }
+  if(rel){
+    if(rel.roots.length){
+      h+='<div class="e-sec"><h4>同族词</h4><div class="e-rel">'+
+         rel.roots.filter(x=>!/[ \-]/.test(x)).map(x=>'<span class="relchip" data-open="'+esc(x)+'">'+esc(x)+'</span>').join('')+'</div></div>';
+    }
+    if(rel.similar.length){
+      h+='<div class="e-sec"><h4>形近词</h4><div class="e-rel">'+
+         rel.similar.map(x=>'<span class="relchip" data-open="'+esc(x)+'">'+esc(x)+'</span>').join('')+'</div></div>';
+    }
+    if(rel.sounds.length){
+      h+='<div class="e-sec"><h4>近音词</h4><div class="e-rel">'+
+         rel.sounds.map(x=>'<span class="relchip" data-open="'+esc(x)+'">'+esc(x)+'</span>').join('')+'</div></div>';
+    }
+  }
+  if(opt.more!==false){
+    h+='<div class="e-more">点词条可查看详情 · 内置词典 '+DICT_SIZE.toLocaleString()+' 词</div>';
+  }
+  h+='</div>';
+  return h;
+}
+
+/* ================= 提示 ================= */
+let toastTimer=null;
+function toast(msg){
+  const el=document.getElementById('toast');
+  el.textContent=msg; el.classList.add('on');
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>el.classList.remove('on'),1900);
+}
+
+/* ================= 笔记（本子） ================= */
+function booksAll(){
+  if(!Array.isArray(DB.books)||!DB.books.length){ DB.books=[{id:'default',name:'默认笔记',createdAt:Date.now(),pages:{},custom:false}]; }
+  const seen={}; DB.books = DB.books.filter(function(b){
+    if(!b||!b.id) return false;
+    if(seen[b.id]){ b.id='b'+Math.random().toString(36).slice(2,9); }
+    seen[b.id]=1;
+    if(!b.pages) b.pages={};
+    if(!b.pagesCount && b.id!=='default') b.pagesCount=50;
+    if(b.id==='default' && b.name==='默认笔记') b.name='笔记单词';
+    return true;
+  });
+  return DB.books;
+}
+function bookById(id){ return booksAll().filter(function(b){return b.id===id;})[0]||null; }
+let BOOK_SEQ=0;
+function addBook(name){
+  BOOK_SEQ++;
+  const id='b'+Date.now().toString(36)+BOOK_SEQ.toString(36)+Math.random().toString(36).slice(2,5);
+  booksAll().push({id:id,name:(name||'新本子').slice(0,12),createdAt:Date.now(),pages:{},custom:true});
+  save(true); return id;
+}
+function renameBook(id,name){
+  const b=bookById(id); if(!b) return false;
+  b.name=(name||'').slice(0,12)||b.name; save(true); return true;
+}
+/* 默认本子的页码：每 8 条单词笔记一页，页数随笔记数量自动变，不固定 50 页 */
+const DEFAULT_NOTE_PER_PAGE=8;
+function bookNotes(){
+  const out=[];
+  Object.keys(DB.notes||{}).forEach(function(k){
+    const tx=String(DB.notes[k]||'').trim();
+    if(tx) out.push({w:k,tx:tx});
+  });
+  out.sort(function(a,b){ return a.w<b.w?-1:1; });
+  return out;
+}
+function bookPageCount(b){
+  if(b&&b.id==='default'){
+    const total=bookNotes().length;
+    return Math.max(1,Math.ceil(total/DEFAULT_NOTE_PER_PAGE));
+  }
+  /* 手写页不再固定页数：有几页真正写了字，就有几页，随内容增减 */
+  return Math.max(1,bookMinPages(b));
+}
+/* 自定义本子里已经有字的最大页码；默认本子按单词笔记分布，最少 1 页 */
+function bookMinPages(b){
+  if(!b) return 1;
+  if(b.id==='default') return 1;
+  let m=1;
+  Object.keys(b.pages||{}).forEach(function(k){
+    /* 空行也是内容：Word/WPS 里段落标记同样占纸面，连续回车可以翻页 */
+    if(String(b.pages[k]||'').length){ const n=parseInt(k,10)||0; if(n>m) m=n; }
+  });
+  return Math.max(1,m);
+}
+function bookPerPage(b){
+  if(b&&b.id==='default') return DEFAULT_NOTE_PER_PAGE;
+  return 1;
+}
+function setBookPages(id,n){
+  const b=bookById(id); if(!b) return {ok:false,min:1};
+  const min=bookMinPages(b);
+  let v=parseInt(n,10);
+  if(!v||v<1) return {ok:false,min:min,msg:'页数要填数字'};
+  if(v<min) return {ok:false,min:min,msg:'第 '+min+' 页已经有内容，不能少于 '+min+' 页'};
+  if(v>200) v=200;
+  b.pagesCount=v; save(true);
+  return {ok:true,pages:v};
+}
+function deleteBook(id){
+  if(id==='default') return false;
+  const before=DB.books.length;
+  DB.books=booksAll().filter(function(b){return b.id!==id;});
+  save(true);
+  return DB.books.length<before;
+}
+function moveBook(id,toIndex){
+  const arr=booksAll();
+  const from=arr.map(function(b){return b.id;}).indexOf(id);
+  if(from<0) return false;
+  const b=arr.splice(from,1)[0];
+  toIndex=Math.max(0,Math.min(arr.length,toIndex));
+  arr.splice(toIndex,0,b); save(true); return true;
+}
+function bookPageNotes(b,page){
+  const arr=bookNotes(); const per=bookPerPage(b);
+  const start=(page-1)*per;
+  return arr.slice(start,start+per);
+}
+function bookPageText(b,page){
+  if(!b||b.id==='default') return '';
+  return String((b.pages&&b.pages[page])||'');
+}
+function setBookPageText(id,page,text){
+  const b=bookById(id); if(!b||b.id==='default') return;
+  b.pages=b.pages||{}; b.pages[page]=String(text||'');
+  save();
+}
+
+</script>

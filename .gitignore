@@ -1,0 +1,25 @@
+# 构建中间产物
+__pycache__/
+*.pyc
+apk/assets/
+apk/build/
+apk/*.idsig
+apk/*.apk
+
+# 例外：随仓库发布的安装包
+!apk/词流.apk
+
+# 本地保留：完整词典 75,396 词，26 MB，按 trim_dict.py 可重新裁出 dict.json
+src/dict.full.json
+
+# 设计过程稿
+升级特效候选*.html
+光环对齐预览.png
+
+# 一次性补丁脚本，已合并进源码
+src/_patch_review.py
+
+# 记忆数据的对外导出（由 mnem.json 生成，不单独入库）
+词流-记忆数据.json
+
+.DS_Store
