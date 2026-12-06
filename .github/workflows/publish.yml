@@ -1,4 +1,4 @@
-# fetch-diagnose-v2
+# publish-v3
 name: publish-wordflow
 
 on:
@@ -19,44 +19,32 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch artifacts
+      - name: Fetch
         run: |
           mkdir -p .diag
-          H="https://aka.doubaocdn.com/s/nLElRKuBch"
-          A="https://aka.doubaocdn.com/s/xsOL5FcQsT"
-          curl -v -4 -k --http1.1 --tlsv1.2 --max-time 180 -A "Mozilla/5.0" -L -o html.tmp "$H" > .diag/html.log 2>&1 || true
-          curl -v -4 -k --http1.1 --tlsv1.2 --max-time 180 -A "Mozilla/5.0" -L -o apk.tmp "$A" > .diag/apk.log 2>&1 || true
-          { echo "--- files ---"; ls -l html.tmp apk.tmp 2>&1; echo "--- md5 ---"; md5sum html.tmp apk.tmp 2>&1; } >> .diag/html.log
-          echo "== html.log tail =="; tail -40 .diag/html.log
+          curl -fsSL -k --http1.1 --retry 3 --max-time 180 -A "Mozilla/5.0" -o html.tmp "https://aka.doubaocdn.com/s/nLElRKuBch"
+          curl -fsSL -k --http1.1 --retry 3 --max-time 180 -A "Mozilla/5.0" -o apk.tmp "https://aka.doubaocdn.com/s/xsOL5FcQsT"
+          curl -fsSL -k --http1.1 --retry 3 --max-time 180 -A "Mozilla/5.0" -o README.md "https://aka.doubaocdn.com/s/hTRAIgcXa7"
+          ls -l html.tmp apk.tmp README.md
+          md5sum html.tmp apk.tmp
 
-      - name: Commit log
-        run: |
-          git config user.name "wordflow-bot"
-          git config user.email "wordflow-bot@users.noreply.github.com"
-          git add .diag
-          git commit -m "diag: fetch [skip ci]" || echo "no change"
-          git push || echo "push failed"
-
-      - name: Commit artifacts
-        if: success()
-        run: |
-          set -e
-          test -s html.tmp
-          test -s apk.tmp
-          mv html.tmp "词流-刷词单词本.html"
-          mv apk.tmp wordflow-6.10.0.apk
-          git add -A
-          git commit -m "chore: sync 6.10.0 html + apk [skip ci]" || echo "nothing to commit"
-          git push
-
-      - name: Release
+      - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          cp apk.tmp wordflow-6.10.0.apk
           if gh release view v6.10.0 >/dev/null 2>&1; then
             gh release upload v6.10.0 wordflow-6.10.0.apk --clobber
           else
-            gh release create v6.10.0 wordflow-6.10.0.apk \
-              --title "词流 6.10.0" \
-              --notes "45 个段位全部改名，每段一枚专属光绘符号：平时淡在连击数字背后，升段时放大亮起。"
+            gh release create v6.10.0 wordflow-6.10.0.apk --title "词流 6.10.0" --notes "45 个段位全部改名，每段一枚专属光绘符号：平时淡在连击数字背后，升段时放大亮起。"
           fi
+
+      - name: Sync tree
+        run: |
+          mv html.tmp "词流-刷词单词本.html"
+          rm -rf .diag wordflow-6.10.0.apk apk.tmp
+          git config user.name "wordflow-bot"
+          git config user.email "wordflow-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: sync 6.10.0 html + README, apk 仅存 Release [skip ci]" || echo "nothing to commit"
+          git push
