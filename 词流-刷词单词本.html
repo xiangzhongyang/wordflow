@@ -3988,8 +3988,7 @@ function updateBar(){
     return;
   }
   bar.innerHTML='<button class="fbtn no" data-act="no">不认识</button>'+
-    '<button class="fbtn yes" data-act="yes">认识</button>'+
-    '<button class="fbtn ms" data-act="master">已经掌握</button>';
+    '<button class="fbtn yes" data-act="yes">认识</button>';
 }
 function verdictText(){
   const w=FEED.cur;
@@ -4003,7 +4002,7 @@ function paintVerdict(){
   v.style.display='';
   v.className='fverdict '+(FEED.pending===1?'v-yes':'v-no');
   v.innerHTML='<i>'+(FEED.pending===1?'你以为认识':'你说不认识')+'</i><b>'+esc(verdictText().split(' · ').slice(1).join(' · '))+'</b>'+
-    '<div class="fvrow"><span>'+esc(confirmCheer())+'</span><button class="fvms" data-act="master">已经掌握</button></div>';
+    '<div class="fvrow"><span>'+esc(confirmCheer())+'</span></div>';
 }
 
 function intervalShort(s){
