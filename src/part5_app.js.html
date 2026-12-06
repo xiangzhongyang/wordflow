@@ -331,7 +331,7 @@ function renderMe(){
   const f=flow();
   const b=memoryBuckets();
   const total=b.low+b.mid+b.high+b.ms;
-  const due=Object.keys(f.sched).filter(function(w){ const s=f.sched[w]; return s.seen&&!f.ms[w]&&s.due<=Date.now(); }).length;
+  const due=Object.keys(f.sched).filter(function(w){ const s=f.sched[w]; return s.seen&&!f.ms[w]&&(Number(s.dueCard)||0)<=(Number(f.cardN)||0); }).length;
   const streak=streakDays();
   const days=[];
   for(let i=13;i>=0;i--) days.push(shiftDay(todayKey(),-i));
@@ -393,7 +393,7 @@ function renderMe(){
      '<button class="btn solid" data-act="exportmem" style="width:100%">导出记忆数据</button>'+
      '</div>';
   h+='<div style="color:#8d765b;font-size:10.5px;line-height:1.9;padding:0 4px">'+
-     '推送规则：第一次答「认识」→ 明天再见；第二次仍认识才算掌握，排 3 天；之后 7 天，再按这张卡的难度系数 × 上次间隔往后推（大约 17 天 → 42 天 → 100 天，最长 1 年）。每次答「不认识」难度上调、间隔缩短，10 分钟后回炉，当天还会再碰一次。每天新词上限 '+(Number(flow().newCap)||14)+' 个，其余名额优先给答错过、又快到期的词。'+
+     '推送规则（按张数，不按天）：答「认识」只是把这张卡排到「再过 20 张 / 30 张」的队尾，不是隔几天。连续 3 次认识才算掌握——中间错过的词门槛加高：错 2 次要连续 4 次，错 4 次要连续 5 次。掌握后每次答对，抽查间隔再拉长 1.6 倍（120 → 190 → 300 张，最多 400 张）。答「不认识」4 张后就回来；同一个词连错 3 次以上，缩短到 2 张就回来。新词不设每日上限，只要打开就一直能往下学。'+
      '</div>';
   h+='</div>';
   screen().innerHTML=h;

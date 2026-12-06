@@ -126,10 +126,10 @@ open 词流-刷词单词本.html          # macOS
 
 ### 方式二：装 Android 包
 
-到 [**Releases**](https://github.com/xiangzhongyang/wordflow/releases/latest) 下载 `wordflow-6.10.2.apk`（2.4 MB，versionCode 74 / 6.10.2），传进手机点开安装：
+到 [**Releases**](https://github.com/xiangzhongyang/wordflow/releases/latest) 下载 `wordflow-6.10.3.apk`（2.4 MB，versionCode 75 / 6.10.3），传进手机点开安装：
 
 ```bash
-adb install -r wordflow-6.10.2.apk
+adb install -r wordflow-6.10.3.apk
 ```
 
 想自己重新打包：
@@ -180,11 +180,11 @@ python3 src/build.py           # 输出 词流-刷词单词本.html
 | `ANDROID_JAR` | `platforms/android-34/android.jar` | 编译用的平台包 |
 | `JAVAC` | `PATH` 里的 `javac` | JDK 8 以上 |
 | `KEYSTORE` | `apk/debug.keystore` | 没有就用未签名包顶上，Android 会拒装 |
-| `VERSION_CODE` / `VERSION_NAME` | `74` / `6.10.2` | 同时要改 `AndroidManifest.xml` |
+| `VERSION_CODE` / `VERSION_NAME` | `75` / `6.10.3` | 同时要改 `AndroidManifest.xml` |
 | `OUT_APK` | `词流.apk` | 输出文件名 |
 
 ```bash
-ANDROID_SDK=~/Android/Sdk VERSION_NAME=6.10.2 bash apk/build_apk.sh
+ANDROID_SDK=~/Android/Sdk VERSION_NAME=6.10.3 bash apk/build_apk.sh
 ```
 
 八步全在里面：`aapt2 compile` → `aapt2 link` → `javac` → `d8` → 塞 `classes.dex` → `zipalign` → `apksigner`。没有 Gradle，因为它对一个 WebView 壳来说太重了。
