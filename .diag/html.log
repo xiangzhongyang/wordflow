@@ -1,0 +1,173 @@
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+  0      0   0      0   0      0      0      0                              0* Host aka.doubaocdn.com:443 was resolved.
+* IPv6: (none)
+* IPv4: 98.96.213.145, 98.96.242.53
+*   Trying 98.96.213.145:443...
+* ALPN: curl offers http/1.1
+} [5 bytes data]
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+} [1569 bytes data]
+* SSL Trust: peer verification disabled
+{ [5 bytes data]
+* TLSv1.3 (IN), TLS handshake, Server hello (2):
+{ [122 bytes data]
+* TLSv1.3 (IN), TLS change cipher, Change cipher spec (1):
+{ [1 bytes data]
+* TLSv1.3 (IN), TLS handshake, Encrypted Extensions (8):
+{ [21 bytes data]
+* TLSv1.3 (IN), TLS handshake, Certificate (11):
+{ [3727 bytes data]
+* TLSv1.3 (IN), TLS handshake, CERT verify (15):
+{ [264 bytes data]
+* TLSv1.3 (IN), TLS handshake, Finished (20):
+{ [52 bytes data]
+* TLSv1.3 (OUT), TLS change cipher, Change cipher spec (1):
+} [1 bytes data]
+* TLSv1.3 (OUT), TLS handshake, Finished (20):
+} [52 bytes data]
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / x25519 / RSASSA-PSS
+* ALPN: server accepted http/1.1
+* Server certificate:
+*   subject: CN=*.doubaocdn.com
+*   start date: Jan 19 00:00:00 2026 GMT
+*   expire date: Jan 18 23:59:59 2027 GMT
+*   issuer: C=US; O=DigiCert Inc; OU=www.digicert.com; CN=RapidSSL TLS RSA CA G1
+*   Certificate level 0: Public key type RSA (2048/112 Bits/secBits), signed using sha256WithRSAEncryption
+*   Certificate level 1: Public key type RSA (2048/112 Bits/secBits), signed using sha256WithRSAEncryption
+*   Certificate level 2: Public key type RSA (2048/112 Bits/secBits), signed using sha256WithRSAEncryption
+*  SSL certificate verification failed, continuing anyway!
+* Established connection to aka.doubaocdn.com (98.96.213.145 port 443) from 10.1.0.168 port 41978 
+* using HTTP/1.x
+} [5 bytes data]
+> GET /s/nLElRKuBch HTTP/1.1
+> Host: aka.doubaocdn.com
+> User-Agent: Mozilla/5.0
+> Accept: */*
+> 
+* Request completely sent off
+{ [5 bytes data]
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+{ [249 bytes data]
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+{ [249 bytes data]
+< HTTP/1.1 302 Found
+< Server: volc-dcdn
+< Content-Type: application/json
+< Content-Length: 2
+< Connection: keep-alive
+< Date: Sun, 06 Dec 2026 02:25:02 GMT
+< Location: https://p26-flow-sign.byteimg.com/tos-cn-i-ik7evvg4ik/rc/pc/super_tool/a806e9984349423f957b2941916c4ac3.html?lk3s=8e244e95&rcl=20261206094900FEF7BB4CA0605170EA2F&rrcfp=cb23d0ed&x-expires=1797128229&x-signature=izZMKuiQDpwKflIHElZAD8BhvTM%3D
+< Cache-Control: public, max-age=604800
+< X-Tt-Logid: 202612061025020DBB600A2705722C02D0
+< Server-Timing: inner; dur=17, cdn-cache;desc=MISS, origin;dur=306, edge;dur=0, tt_agw; dur=6
+< Strict-Transport-Security: max-age=31536000; includeSubDomains
+< x-tt-trace-host: 0136315a0410a2c8fbbed1b055b8972a06476d1425e4efaa3fe4c85c327c881d48960521e378ffd6d2a88ddb947f58deabf6376fee8453e0fe4a2bfbf30c13f204c616be424442efc2462a29ce98e9a0faceede41e7a502cd3bb29b6f11c525b81f71fd3da0977104325799f9b519a4a4d
+< x-tt-trace-tag: id=5
+< x-tt-trace-id: 00-2612061025020DBB600A2705722C02D0-18FA03F0158E4C8C-00
+< X-TT-TIMESTAMP: 1796523902.122
+< via: n098-096-213-027.oversea-US-MIO2.Creative
+< x-request-ip: 172.200.175.155
+< x-dsa-trace-id: 1796523901eed4f32827907cd057828c035b7fcd72
+< X-Dsa-Origin-Status: 302
+* Ignoring the response-body
+* setting size while ignoring
+< 
+100      2 100      2   0      0      1      0   00:02   00:01   00:01      1100      2 100      2   0      0      1      0   00:02   00:01   00:01      1100      2 100      2   0      0      1      0   00:02   00:01   00:01      1
+* Connection #0 to host aka.doubaocdn.com:443 left intact
+* Issue another request to this URL: 'https://p26-flow-sign.byteimg.com/tos-cn-i-ik7evvg4ik/rc/pc/super_tool/a806e9984349423f957b2941916c4ac3.html?lk3s=8e244e95&rcl=20261206094900FEF7BB4CA0605170EA2F&rrcfp=cb23d0ed&x-expires=1797128229&x-signature=izZMKuiQDpwKflIHElZAD8BhvTM%3D'
+  0      0   0      0   0      0      0      0           00:01              0* Host p26-flow-sign.byteimg.com:443 was resolved.
+* IPv6: (none)
+* IPv4: 39.136.220.65, 39.137.21.122, 39.137.99.126, 39.137.103.179, 39.137.129.62, 39.137.201.179, 39.137.203.117, 39.137.216.119, 39.137.227.120, 39.137.235.178, 39.137.237.217, 39.136.131.40
+*   Trying 39.136.220.65:443...
+*   Trying 39.137.21.122:443...
+* ALPN: curl offers http/1.1
+} [5 bytes data]
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+} [1577 bytes data]
+* SSL Trust: peer verification disabled
+{ [5 bytes data]
+* TLSv1.3 (IN), TLS handshake, Server hello (2):
+{ [122 bytes data]
+* TLSv1.3 (IN), TLS change cipher, Change cipher spec (1):
+{ [1 bytes data]
+* TLSv1.3 (IN), TLS handshake, Encrypted Extensions (8):
+{ [21 bytes data]
+* TLSv1.3 (IN), TLS handshake, Certificate (11):
+{ [3712 bytes data]
+* TLSv1.3 (IN), TLS handshake, CERT verify (15):
+{ [264 bytes data]
+* TLSv1.3 (IN), TLS handshake, Finished (20):
+{ [52 bytes data]
+* TLSv1.3 (OUT), TLS change cipher, Change cipher spec (1):
+} [1 bytes data]
+* TLSv1.3 (OUT), TLS handshake, Finished (20):
+} [52 bytes data]
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / x25519 / RSASSA-PSS
+* ALPN: server accepted http/1.1
+* Server certificate:
+*   subject: CN=*.byteimg.com
+*   start date: Jan 19 00:00:00 2026 GMT
+*   expire date: Jan 18 23:59:59 2027 GMT
+*   issuer: C=US; O=DigiCert Inc; OU=www.digicert.com; CN=RapidSSL TLS RSA CA G1
+*   Certificate level 0: Public key type RSA (2048/112 Bits/secBits), signed using sha256WithRSAEncryption
+*   Certificate level 1: Public key type RSA (2048/112 Bits/secBits), signed using sha256WithRSAEncryption
+*   Certificate level 2: Public key type RSA (2048/112 Bits/secBits), signed using sha256WithRSAEncryption
+*  SSL certificate verification failed, continuing anyway!
+* Established connection to p26-flow-sign.byteimg.com (39.136.220.65 port 443) from 10.1.0.168 port 52662 
+  0      0   0      0   0      0      0      0           00:02              0* using HTTP/1.x
+} [5 bytes data]
+> GET /tos-cn-i-ik7evvg4ik/rc/pc/super_tool/a806e9984349423f957b2941916c4ac3.html?lk3s=8e244e95&rcl=20261206094900FEF7BB4CA0605170EA2F&rrcfp=cb23d0ed&x-expires=1797128229&x-signature=izZMKuiQDpwKflIHElZAD8BhvTM%3D HTTP/1.1
+> Host: p26-flow-sign.byteimg.com
+> User-Agent: Mozilla/5.0
+> Accept: */*
+> 
+* Request completely sent off
+{ [5 bytes data]
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+{ [249 bytes data]
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+{ [249 bytes data]
+< HTTP/1.1 200 OK
+< Date: Sun, 06 Dec 2026 02:25:03 GMT
+< Content-Type: text/html; charset=utf-8
+< Content-Length: 4915683
+< Connection: keep-alive
+< Server: openresty
+< Cache-Control: max-age=31536000
+< Last-Modified: Sun, 06 Dec 2026 02:25:03 GMT
+< Nw-Session-Id: 2026120610250319E9876C98BDEC5BC68Cnh4n601ff
+< Nw-Session-Trace: 2026-12-06T10:25:03.639979023+08:00 106
+< X-Bdcdn-Cache-Status: TCP_MISS
+< X-Kfc-Cachekey: http://ik7evvg4ik/tos-cn-i-ik7evvg4ik/rc/pc/super_tool/a806e9984349423f957b2941916c4ac3.html
+< X-Powered-By: ImageX
+< X-Response-Date: Sun, 06 Dec 2026 10:25:03 GMT
+< X-Tt-Logid: 2026120610250319E9876C98BDEC5BC68C
+< via: CHN-GXnanning-CMCCZJ11-CACHE5[374],CHN-GXnanning-CMCCZJ11-CACHE3[371,TCP_MISS,373],CHN-AHhuainan-GLOBALZJ2-CACHE61[320],CHN-AHhuainan-GLOBALZJ2-CACHE53[317,TCP_MISS,319],CHN-AHwuhu-GLOBAL1-CACHE94[279],CHN-AHwuhu-GLOBAL1-CACHE52[275,TCP_MISS,277],CHN-HAzhengzhou-GLOBAL4-CACHE47[195],CHN-HAzhengzhou-GLOBAL4-CACHE31[171,TCP_MISS,191],fdbd:dc01:d:414::30
+< x-request-ip: fdbd:dc03:4:481::29
+< x-tt-trace-tag: id=26;cdn-cache=miss;type=static
+< x-response-cinfo: 172.200.175.155
+< x-response-cache: miss
+< server-timing: inner; dur=113
+< x-tt-trace-host: 0136315a0410a2c8fbbed1b055b8972a068fe3093dc08175c9f6d607f4030a4e94e83448aca7203d428f5949e51d711bf22d24c9d0b99541b865f45fec6f622db2299762c22526ef1d38941583db3ab41fb94469ee89df99b3c579a54cacd50588d12d6fb3d87071ec7fe34f6cbd0972411459729b4b57197e01da6bcd9c5e865e
+< x-tt-trace-id: 00-26120610250319E9876C98BDEC5BC68C-393B207CDD0BCC3E-00
+< X-CCDN-Origin-Time: 171
+< x-hcs-proxy-type: 0
+< X-CCDN-CacheTTL: 2592000
+< X-CCDN-REQ-ID-46B1: 54f12d645dcd976427e9b27621ee6e1e
+< Age: 1
+< Accept-Ranges: bytes
+< Access-Control-Expose-Headers: Accept-Ranges,Content-Range
+< Access-Control-Allow-Origin: *
+< x-tt-supplier-id: 0_9
+< Content-Security-Policy: worker-src 'none';
+< 
+{ [14562 bytes data]
+  0  4.68M   0  30946   0      0   9452      0   08:40   00:03   08:37  14104 19  4.68M  19 942.2k   0      0 220.4k      0   00:21   00:04   00:17 294.9k 63  4.68M  63  2.99M   0      0 580.1k      0   00:08   00:05   00:03 728.7k100  4.68M 100  4.68M   0      0 772.5k      0   00:06   00:06         728.7k100  4.68M 100  4.68M   0      0 772.5k      0   00:06   00:06         728.7k100  4.68M 100  4.68M   0      0 772.5k      0   00:06   00:06         728.7k
+* Connection #1 to host p26-flow-sign.byteimg.com:443 left intact
+--- files ---
+-rw-r--r-- 1 runner runner 2376576 Dec  6 02:25 apk.tmp
+-rw-r--r-- 1 runner runner 4915683 Dec  6 02:25 html.tmp
+--- md5 ---
+4ac3ad5b24ef9b0316f521c302b51d68  html.tmp
+26a82355d9bb2a0a12a011cda1691b07  apk.tmp
