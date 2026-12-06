@@ -1,0 +1,60 @@
+--- a/src/part4_feed.js.html
++++ b/src/part4_feed.js.html
+@@ -45,6 +45,17 @@
+       }
+     });
+   }
++  /* 6.10.6：第一次认识 10 张后就回来——未掌握的卡全部收进 10 张内 */
++  if(!f.tenMig){
++    f.tenMig=1;
++    Object.keys(f.sched).forEach(function(w){
++      const s=f.sched[w]; if(!s) return;
++      if(!f.ms[w]){
++        const cap=(Number(f.cardN)||0)+10;
++        if(Number(s.dueCard||0)>cap) s.dueCard=cap;
++      }
++    });
++  }
+   /* 6.10.5：认识两次就掌握——未掌握的卡全部收进 15 张内；已掌握的不再排进主队列 */
+   if(!f.duoMig){
+     f.duoMig=1;
+@@ -637,15 +648,15 @@
+       s.ok=2; s.lv=6; s.rep=Math.max(2,s.streak);
+       if(s.wn) s.wn=0;
+     }else{
+-      /* 认识两次就是掌握：第 1 次认识 → 15 张后再考，第 2 次仍认识 → 拿下 */
++      /* 认识两次就是掌握：第 1 次认识 → 10 张后再考，第 2 次仍认识 → 拿下 */
+       const need=2;
+       if(s.streak>=need){
+         f.ms[w]=1; dropHold(w); s.ok=2; s.lv=6;
+-        s.rep=Math.max(2,s.streak); wait=15;
++        s.rep=Math.max(2,s.streak); wait=10;
+         if(s.wn) s.wn=0;
+       }else{
+         s.ok=1; s.lv=Math.min(6,Math.max(1,Number(s.lv)||1));
+-        wait=15;
++        wait=10;
+       }
+     }
+     s.lastWait=wait;
+@@ -659,7 +670,8 @@
+     s.streak=0; s.ok=0; s.rep=0;
+     s.lapses=(Number(s.lapses)||0)+1;
+     s.ease=Math.max(1.35,(Number(s.ease)||2.4)-0.2);
+-    const wait=6;
++    /* 越记不住越贴身：第 1 次错 6 张后、第 2 次 5 张、第 3 次 4 张……一直缩到 2 张 */
++    const wait=Math.max(2,7-(Number(s.lapses)||0));
+     s.lastWait=wait;
+     s.dueCard=n+wait;
+     s.lv=(opt&&opt.msDrop)?Math.min(6,opt.msDrop):0;
+--- a/src/part5_app.js.html
++++ b/src/part5_app.js.html
+@@ -393,7 +393,7 @@
+      '<button class="btn solid" data-act="exportmem" style="width:100%">导出记忆数据</button>'+
+      '</div>';
+   h+='<div style="color:#8d765b;font-size:10.5px;line-height:1.9;padding:0 4px">'+
+-     '推送规则（认识两次就掌握）：第 1 次答「认识」→ 再过 15 张考第二次；第二次还认识 → 直接算掌握，不再进刷词队列。第 1 次答「不认识」→ 6 张后立刻再考一次。掌握的词只在「复习」页出现，刷词时再也不抽。队列里同时最多留 10 张卡，其中有 2 格给新词；一旦「答错过又到期」的词堆到 8 个以上，就停新词、先把这些词清完再放新词。'+
++     '推送规则（认识两次就掌握）：第 1 次答「认识」→ 再过 10 张考第二次，第二次还认识 → 直接算掌握，以后不再进刷词队列。答「不认识」第一次 6 张后回来，同一个词一直错就一路缩短：6 → 5 → 4 → 3 → 2 张，最后贴着你不放。掌握的词只在「复习」页出现。队列 10 格里 2 格给新词；答错又到期的词堆到 8 个以上，就停新词先清债。'+
+      '</div>';
+   h+='</div>';
+   screen().innerHTML=h;

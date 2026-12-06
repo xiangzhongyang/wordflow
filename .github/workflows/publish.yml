@@ -1,4 +1,4 @@
-# publish-v17 · 6.10.5 · 认识两次就掌握 / 错词优先
+# publish-v18 · 6.10.6 · 10 张复考 / 错词递减
 name: publish-wordflow
 
 on:
@@ -22,10 +22,10 @@ jobs:
       - name: Prepare sources
         run: |
           set -e
-          if [ -f wordflow-6.10.5.diff ]; then git apply --whitespace=nowarn wordflow-6.10.5.diff; fi
-          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="77"/; s/android:versionName="[^"]*"/android:versionName="6.10.5"/' apk/AndroidManifest.xml
-          sed -i 's/VERSION_CODE:-[0-9]*/VERSION_CODE:-77/; s/VERSION_NAME:-6.10.[0-9]*/VERSION_NAME:-6.10.5/' apk/build_apk.sh
-          python3 -c "d=open('src/part4_feed.js.html',encoding='utf-8').read(); ok=d.count('f.duoMig')>0 and d.count('function wrongBacklog')>0 and d.count('const need=2')>0; print('rules',ok); raise SystemExit(0 if ok else 1)"
+          if [ -f wordflow-6.10.6.diff ]; then git apply --whitespace=nowarn wordflow-6.10.6.diff; fi
+          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="78"/; s/android:versionName="[^"]*"/android:versionName="6.10.6"/' apk/AndroidManifest.xml
+          sed -i 's/VERSION_CODE:-[0-9]*/VERSION_CODE:-78/; s/VERSION_NAME:-6.10.[0-9]*/VERSION_NAME:-6.10.6/' apk/build_apk.sh
+          python3 -c "d=open('src/part4_feed.js.html',encoding='utf-8').read(); ok=d.count('f.tenMig')>0 and d.count('Math.max(2,7-')>0 and d.count('wait=10')>0; print('rules',ok); raise SystemExit(0 if ok else 1)"
           grep -n 'android:versionCode' apk/AndroidManifest.xml
 
       - name: Build html
@@ -58,8 +58,8 @@ jobs:
           export BUILD_TOOLS="$ANDROID_SDK/build-tools/34.0.0"
           export ANDROID_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
           export JAVAC="$(command -v javac)"
-          export VERSION_CODE=77
-          export VERSION_NAME=6.10.5
+          export VERSION_CODE=78
+          export VERSION_NAME=6.10.6
           bash apk/build_apk.sh
           "$BUILD_TOOLS/aapt" dump badging "apk/词流.apk" | head -2
 
@@ -67,19 +67,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp "apk/词流.apk" wordflow-6.10.5.apk
-          if gh release view v6.10.5 >/dev/null 2>&1; then
-            gh release upload v6.10.5 wordflow-6.10.5.apk --clobber
+          cp "apk/词流.apk" wordflow-6.10.6.apk
+          if gh release view v6.10.6 >/dev/null 2>&1; then
+            gh release upload v6.10.6 wordflow-6.10.6.apk --clobber
           else
-            gh release create v6.10.5 wordflow-6.10.5.apk --title "词流 6.10.5" --notes "认识两次就掌握：第 1 次认识 15 张后再考，第 2 次认识即掌握；答不认识 6 张后再考一次。错词堆到 8 个以上就停新词先清债。已掌握的词只在复习页出现。"
+            gh release create v6.10.6 wordflow-6.10.6.apk --title "词流 6.10.6" --notes "第一次认识 10 张后复考，第二次认识即掌握；答错一次比一次贴得近：6 → 5 → 4 → 3 → 2 张。"
           fi
 
       - name: Sync tree
         run: |
-          rm -f wordflow-*.apk wordflow-6.10.5.diff
+          rm -f wordflow-*.apk wordflow-6.10.6.diff
           git config user.name "wordflow-bot"
           git config user.email "wordflow-bot@users.noreply.github.com"
           git add -A
           git status --short
-          git commit -m "chore: sync 6.10.5 two-hit mastery [skip ci]" || echo "nothing to commit"
+          git commit -m "chore: sync 6.10.6 ten-card recall [skip ci]" || echo "nothing to commit"
           git push
