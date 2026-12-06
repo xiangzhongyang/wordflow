@@ -434,6 +434,7 @@ document.addEventListener('click',function(ev){
   if(!el) return;
   const act=el.dataset.act;
   switch(act){
+    case 'review': toggleReview(); break;
     case 'add': showAdd(); break;
     case 'no': choose(-1); break;
     case 'yes': choose(1); break;
