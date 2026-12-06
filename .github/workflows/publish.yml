@@ -1,4 +1,4 @@
-# publish-v5
+# publish-v6 · 6.10.2
 name: publish-wordflow
 
 on:
@@ -21,26 +21,26 @@ jobs:
 
       - name: Fetch
         run: |
-          fetch() { curl -fsSL -k --http1.1 --retry 3 --max-time 240 -A "Mozilla/5.0" -o "$2" "$1"; }
-          fetch "https://aka.doubaocdn.com/s/WYBx7cEmLQ" html.tmp
-          fetch "https://aka.doubaocdn.com/s/OnFXKKEH5L" apk.tmp
-          fetch "https://aka.doubaocdn.com/s/IObplvHTus" README.md
-          fetch "https://aka.doubaocdn.com/s/it3JTbhfAw" src.zip
+          set -e
+          fetch() { curl -fsSL -k --http1.1 --tlsv1.2 --retry 3 --max-time 240 -A "Mozilla/5.0" -o "$2" "$1"; }
+          fetch "https://aka.doubaocdn.com/s/2oGIJCPhTH" html.tmp
+          fetch "https://aka.doubaocdn.com/s/8puhyURula" apk.tmp
+          fetch "https://aka.doubaocdn.com/s/oUmaHCsc2W" README.md
+          fetch "https://aka.doubaocdn.com/s/6cRUtcNoAx" src.zip
           ls -l html.tmp apk.tmp README.md src.zip
           md5sum html.tmp apk.tmp
-          rm -rf src
-          unzip -q src.zip
+          unzip -q -o src.zip
           ls src | head
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp apk.tmp wordflow-6.10.1.apk
-          if gh release view v6.10.1 >/dev/null 2>&1; then
-            gh release upload v6.10.1 wordflow-6.10.1.apk --clobber
+          cp apk.tmp wordflow-6.10.2.apk
+          if gh release view v6.10.2 >/dev/null 2>&1; then
+            gh release upload v6.10.2 wordflow-6.10.2.apk --clobber
           else
-            gh release create v6.10.1 wordflow-6.10.1.apk --title "词流 6.10.1" --notes "刷词页右上角新增复习入口：只从已掌握词里取，按「多久没见 + 历史错几次」加权抽词；答不认识立刻标记为没掌握。"
+            gh release create v6.10.2 wordflow-6.10.2.apk --title "词流 6.10.2" --notes "推送改成按遗忘曲线走：第一次答认识隔 1 天再见，第二次仍认识才算掌握、排 3 天，之后 7 天，再按每张卡自己的难度系数把间隔往上乘（约 18 → 48 → 120 天，最长 1 年）。答不认识掉档、间隔缩短、10 分钟后回炉。每天新词上限 14 个，其余名额优先给答错过又快到期的词。我的页新增「导出记忆数据」，把逐次作答的时间、间隔、结果导出成 JSON。"
           fi
 
       - name: Sync tree
@@ -51,5 +51,5 @@ jobs:
           git config user.name "wordflow-bot"
           git config user.email "wordflow-bot@users.noreply.github.com"
           git add -A
-          git commit -m "chore: sync 6.10.1 html + src + README [skip ci]" || echo "nothing to commit"
+          git commit -m "chore: sync 6.10.2 html + src + README [skip ci]" || echo "nothing to commit"
           git push
