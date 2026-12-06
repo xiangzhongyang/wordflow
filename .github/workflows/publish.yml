@@ -1,4 +1,4 @@
-# publish-v13 · 6.10.3 · 卡号制（每张卡排队，不按天）
+# publish-v14 · 6.10.3 · 卡号制（每张卡排队，不按天）
 name: publish-wordflow
 
 on:
@@ -21,12 +21,25 @@ jobs:
 
       - name: Prepare sources
         run: |
-          if [ -f wordflow-6.10.3.diff ]; then
-            git apply --whitespace=nowarn wordflow-6.10.3.diff || echo "patch already applied"
-          fi
+          set -e
+          python3 <<'PY'
+          import re, os
+          p = 'wordflow-6.10.3.diff'
+          if not os.path.exists(p):
+              raise SystemExit('diff missing')
+          lines = open(p, encoding='utf-8').read().split('\n')
+          src = open('src/part4_feed.js.html', encoding='utf-8').read().split('\n')
+          fixline = [l for l in src if 'FEED.relTag&&FEED.chain&&FEED.chain.length===0' in l]
+          head = [k for k, l in enumerate(lines) if l.startswith('@@ -2269,6 +2314,10 @@')]
+          if head and fixline and lines[head[0]-1].strip().startswith('if(FEED.isReturn)'):
+              lines.insert(head[0], ' ' + fixline[0])
+              open(p, 'w', encoding='utf-8').write('\n'.join(lines))
+              print('patch repaired')
+          PY
+          git apply --whitespace=nowarn wordflow-6.10.3.diff
           sed -i 's/android:versionCode="[0-9]*"/android:versionCode="75"/; s/android:versionName="[^"]*"/android:versionName="6.10.3"/' apk/AndroidManifest.xml
           sed -i 's/VERSION_CODE:-[0-9]*/VERSION_CODE:-75/; s/VERSION_NAME:-6.10.[0-9]*/VERSION_NAME:-6.10.3/' apk/build_apk.sh
-          cat > fix.py <<'PY'
+          python3 <<'PY'
           s=open('README.md',encoding='utf-8').read()
           s=s.replace('wordflow-6.10.2.apk','wordflow-6.10.3.apk')
           s=s.replace('versionCode 74 / 6.10.2','versionCode 75 / 6.10.3')
@@ -34,10 +47,9 @@ jobs:
           s=s.replace('VERSION_NAME=6.10.2','VERSION_NAME=6.10.3')
           open('README.md','w',encoding='utf-8').write(s)
           PY
-          python3 fix.py
           grep -n 'android:versionCode' apk/AndroidManifest.xml
           grep -n 'VERSION_CODE=' apk/build_apk.sh | head -1
-          grep -c 'nextByCard' src/part4_feed.js.html
+          python3 -c "d=open('src/part4_feed.js.html',encoding='utf-8').read(); n=d.count('nextByCard'); print('nextByCard', n); raise SystemExit(0 if n>2 else 1)"
 
       - name: Build html
         run: |
@@ -89,7 +101,7 @@ jobs:
 
       - name: Sync tree
         run: |
-          rm -f wordflow-*.apk wordflow-6.10.3.diff fix.py
+          rm -f wordflow-*.apk wordflow-6.10.3.diff
           git config user.name "wordflow-bot"
           git config user.email "wordflow-bot@users.noreply.github.com"
           git add -A
