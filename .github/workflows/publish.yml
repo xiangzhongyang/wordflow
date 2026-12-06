@@ -1,4 +1,4 @@
-# publish-v6 · 6.10.2
+# publish-v7 · 6.10.2
 name: publish-wordflow
 
 on:
@@ -21,14 +21,20 @@ jobs:
 
       - name: Fetch
         run: |
-          set -e
-          fetch() { curl -fsSL -k --http1.1 --tlsv1.2 --retry 3 --max-time 240 -A "Mozilla/5.0" -o "$2" "$1"; }
-          fetch "https://aka.doubaocdn.com/s/2oGIJCPhTH" html.tmp
-          fetch "https://aka.doubaocdn.com/s/8puhyURula" apk.tmp
-          fetch "https://aka.doubaocdn.com/s/oUmaHCsc2W" README.md
-          fetch "https://aka.doubaocdn.com/s/6cRUtcNoAx" src.zip
+          fetch() {
+            curl -4 -fsSL -k --http1.1 --tlsv1.2 --connect-timeout 15 --max-time 90 \
+              -A "Mozilla/5.0" -o "$2" "$1" \
+            || wget -4 -q --no-check-certificate --timeout=60 -O "$2" "$1" \
+            || echo "fetch failed: $1"
+          }
+          fetch "https://aka.doubaocdn.com/s/2oGIJCPhTH" html.tmp &
+          fetch "https://aka.doubaocdn.com/s/8puhyURula" apk.tmp &
+          fetch "https://aka.doubaocdn.com/s/oUmaHCsc2W" README.md &
+          fetch "https://aka.doubaocdn.com/s/6cRUtcNoAx" src.zip &
+          wait
           ls -l html.tmp apk.tmp README.md src.zip
           md5sum html.tmp apk.tmp
+          test -s html.tmp && test -s apk.tmp && test -s README.md && test -s src.zip || { echo "missing artifacts"; exit 1; }
           unzip -q -o src.zip
           ls src | head
 
