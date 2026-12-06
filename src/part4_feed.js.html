@@ -27,6 +27,8 @@ function flow(){
   if(!f.pointMarks||typeof f.pointMarks!=='object') f.pointMarks={};
   if(typeof f.pointIdx!=='number') f.pointIdx=0;
   if(typeof f.badgeN!=='number') f.badgeN=f.badge300?Math.max(1,Math.floor((f.best||0)/300)):0;
+  if(!f.medals||typeof f.medals!=='object') f.medals={};
+  /* 旧「每 300 词一枚」的数据只留作历史，不再参与新勋章计数 */
   if(!f.okMig){
     f.okMig=1;
     const now=Date.now();
@@ -439,6 +441,10 @@ function applyRate(w,v,opt){
       s.lv=6;
       s.due=now+reviewDays(s.rep)*DAY;
       s.k=(s.k||0)+1;
+      /* 已掌握的词被抽考回来，答「认识」就把历史不认识记录清干净：
+         次数不再累积，也不再被优先抽考、不再挂在回炉队列上 */
+      s.wn=0;
+      f.relearn=(f.relearn||[]).filter(function(x){ return !(x&&x.w===w); });
     }else{
       s.ok=(s.ok||0)+1;
       if(s.ok>=2){
@@ -462,6 +468,9 @@ function applyRate(w,v,opt){
     if(s.u>=3) f.relearn.push({w:w,until:Date.now()+10*60*1000});
   }else{
     f.ms[w]=1; s.ok=2; s.rep=2; s.lv=6; s.due=now+7*DAY; s.k=(s.k||0)+1;
+    /* 直接上滑「已经掌握」= 我认了：历史不认识记录一并清零 */
+    s.u=0; s.wn=0;
+    f.relearn=(f.relearn||[]).filter(function(x){ return !(x&&x.w===w); });
     dropHold(w);
     f.combo++; f.day.right++;
     if(first) f.day.new++;
@@ -657,17 +666,15 @@ function nearHTML(e){
 function nextPreviewHTML(){ return ''; }
 
 /* ---------- 页面 ---------- */
-function badgeCount(){
-  const f=flow();
-  return Math.max(1, Number(f.badgeN)||0);
-}
+function badgeCount(){ return medalCount(); }
 function hudHTML(){
   const f=flow();
   const MEDAL='<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#f0c465" stroke-width="1.4"/><path d="M12 7.4l1.35 2.9 3.15.4-2.35 2.2.62 3.1L12 14.4l-2.77 1.6.62-3.1L7.5 10.7l3.15-.4z" fill="#f0c465"/><path d="M9 19.5l-1.2 2.2M15 19.5l1.2 2.2" stroke="#d8a346" stroke-width="1.2"/></svg>';
   const bn=badgeCount();
+  const last=medalDef(medalNums().slice(-1)[0]||0);
   return '<div class="fhead">'+
     '<div class="fh-brand"><span class="fh-logo"></span><span class="t">词流</span><i>CET-4+</i></div>'+
-    (f.badge300?'<div class="fh-medal" id="hudMedal" title="词神徽章 ×'+bn+'">'+MEDAL+'<span class="fn" id="hudMedalN">×'+bn+'</span></div>':'')+
+    (bn>0?'<div class="fh-medal" id="hudMedal" title="'+(last?esc('勋章 · '+last.name):'连击勋章')+' ×'+bn+'">'+MEDAL+'<span class="fn" id="hudMedalN">×'+bn+'</span></div>':'')+
     '<div class="fh-spacer"></div>'+
   '</div>';
 }
@@ -703,14 +710,15 @@ function updateHUD(){
   const s=document.getElementById('hudStreak');
   if(s){ const n=streakDays(); s.innerHTML=(s.querySelector('svg')?s.querySelector('svg').outerHTML:'')+'<b>'+n+'</b>天'; }
   let med=document.getElementById('hudMedal');
-  if(f.badge300&&!med){
+  const mc=medalCount();
+  if(mc>0&&!med){
     const brand=document.querySelector('.fh-brand');
     if(brand){
       med=document.createElement('div'); med.id='hudMedal'; med.className='fh-medal';
       med.innerHTML='<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#f0c465" stroke-width="1.4"/><path d="M12 7.4l1.35 2.9 3.15.4-2.35 2.2.62 3.1L12 14.4l-2.77 1.6.62-3.1L7.5 10.7l3.15-.4z" fill="#f0c465"/><path d="M9 19.5l-1.2 2.2M15 19.5l1.2 2.2" stroke="#d8a346" stroke-width="1.2"/></svg><span class="fn" id="hudMedalN">×1</span>';
       brand.parentNode.insertBefore(med, brand.nextSibling);
     }
-  }else if(!f.badge300&&med){ med.remove(); }
+  }else if(!mc&&med){ med.remove(); med=null; }
   if(med){
     const bn=badgeCount();
     let nEl=document.getElementById('hudMedalN');
@@ -719,7 +727,8 @@ function updateHUD(){
       med.appendChild(nEl);
     }
     nEl.textContent='×'+bn;
-    med.title='词神徽章 ×'+bn;
+    const last=medalDef(medalNums().slice(-1)[0]||0);
+    med.title=last?('勋章 · '+last.name+' ×'+bn):('连击勋章 ×'+bn);
   }
 }
 function tipStatus(){}
@@ -819,7 +828,7 @@ function masterFx(card){
   fx.style.top=Math.max(64,r.top-h-18)+'px';
   fx.style.width=r.width+'px';
   fx.style.height=h+'px';
-  const tier=runTier(FEED.runN||0), L=TIER_LOOK[tier]||TIER_LOOK[0];
+  const tier=runTier(FEED.runN||0), L=lookOf(tier);
   fx.style.setProperty('--mc1',L.fx[0]);
   fx.style.setProperty('--mc2',L.fx[1]||L.fx[0]);
   fx.style.setProperty('--mc3',L.fx[2]||L.fx[0]);
@@ -953,8 +962,11 @@ function confirmPending(override,flew,flyInfo){
   updateHUD(); goalCheck();
   if(v===1) pulseCombo();
   const runNow=FEED.runN||0;
-  if(runNow>=600 && runNow%20===0 && ULTRA_LAST!==runNow){ ULTRA_LAST=runNow; ultraFx(runNow); }
-  else if(!becameMS) arcadePop(v===-1?'miss':'',v===-1?0:(f.combo||0));
+  /* 每 500 词一枚专属勋章；勋章年优先展示，避免和极光叠在一起 */
+  const medalHit=(runNow>=500&&runNow%500===0);
+  if(medalHit) unlockBadge();
+  if(!medalHit&&runNow>=600&&runNow%(runNow>=3000?10:20)===0&&ULTRA_LAST!==runNow){ ULTRA_LAST=runNow; ultraFx(runNow); }
+  else if(!medalHit&&!becameMS) arcadePop(v===-1?'miss':'',v===-1?0:(f.combo||0));
   const nowTier=runTier(runNow);
   if(tierUp){
     const head=document.getElementById('frun');
@@ -964,14 +976,15 @@ function confirmPending(override,flew,flyInfo){
       head.classList.add('pulse');
       setTimeout(function(){ head.classList.remove('pulse'); },760);
     }
+    /* 升段时打一次这一层自己的名字与配色；刚好撞上勋章年就让给勋章 */
+    if(!medalHit) tierFlash(nowTier);
   }
   if(v===1) comboMilestone(f.combo);
-  if((FEED.runN||0)>=300) unlockBadge();
   vibe(v===-1?(wasMS?[28,50,28]:[20,40,20]):(becameMS?[12,45,12,45,26]:14));
   if(v===-1){ saveReviewHint(w); if(!wasMS) scheduleRequeue(w, sch(w).u||1); updateQueueDots(); }
   if(wasMS){
     if(v===-1) tipStatus('抽考没守住','这张掉回第 3 级 · 10 分钟后重练',2400);
-    else tipStatus('守住了','已掌握还稳',1700);
+    else tipStatus('守住了','已掌握还稳 · 旧的「不认识」记录已清零',1900);
   }else if(v===-1&&prevCombo>=3){
     tipStatus('连击断了','GOOD 倍数从 0 重算',1800);
   }
@@ -1069,7 +1082,7 @@ function mountCard(){
   wrap.innerHTML='<div class="fcard" id="fcard">'+cardHTML(FEED.cur||'')+'</div>';
   const nu=wrap.firstElementChild;
   const cb=FEED.runN||0;
-  if(cb>=240) nu.classList.add('t3'); else if(cb>=120) nu.classList.add('t2'); else if(cb>=60) nu.classList.add('t1');
+  if(cb>=2400) nu.classList.add('t6'); else if(cb>=1500) nu.classList.add('t5'); else if(cb>=800) nu.classList.add('t4'); else if(cb>=240) nu.classList.add('t3'); else if(cb>=120) nu.classList.add('t2'); else if(cb>=60) nu.classList.add('t1');
   if(FEED.gold) nu.classList.add('gold');
   const old=document.getElementById('fcard');
   if(old&&old.parentNode===stage) old.replaceWith(nu);
@@ -1140,55 +1153,155 @@ function goldBurst(){
   }catch(e){}
 }
 function goalCheck(){}
+/* ---------- 连击勋章：每 500 词一枚，各有专属名与色；3000 之后无限 ---------- */
+const MEDALS=[
+  {n:500, name:'破晓',   color:'#f3c274', c2:'#fff3cf', desc:'第 500 词 · 第一道天光落在卡面上'},
+  {n:1000,name:'千羽',   color:'#b9d8ff', c2:'#eaf4ff', desc:'第 1000 词 · 一千根羽毛同时落下'},
+  {n:1500,name:'烈日',   color:'#a9c4ff', c2:'#dfe9ff', desc:'第 1500 词 · 日光把整层照穿'},
+  {n:2000,name:'光核',   color:'#e4b8ff', c2:'#f6e9ff', desc:'第 2000 词 · 核心的光压过一切'},
+  {n:2500,name:'星门',   color:'#ffc6d2', c2:'#ffe9ef', desc:'第 2500 词 · 门里装着一整颗星'},
+  {n:3000,name:'无界',   color:'#fffbe6', c2:'#ffffff', desc:'第 3000 词 · 这一层再没有尽头'}
+];
+const CYCLE_MEDALS=['曜金','星河','天穹','永夜','神印','极光','星冕','无尽'];
+const MEDAL_SVG='<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="12" cy="12" r="6.2" fill="none" stroke="currentColor" stroke-width=".6" opacity=".55"/><path d="M12 7.4l1.35 2.9 3.15.4-2.35 2.2.62 3.1L12 14.4l-2.77 1.6.62-3.1L7.5 10.7l3.15-.4z" fill="currentColor"/><path d="M9 19.6l-1.2 2.2M15 19.6l1.2 2.2" stroke="currentColor" stroke-width="1.1"/></svg>';
+function medalDef(n){
+  n=Math.floor((Number(n)||0)/500)*500;
+  if(n<500) return null;
+  const i=n/500-1;
+  if(i<MEDALS.length) return MEDALS[i];
+  const k=i-MEDALS.length, round=Math.floor(k/CYCLE_MEDALS.length)+1;
+  const nm=CYCLE_MEDALS[k%CYCLE_MEDALS.length];
+  return {n:n,name:nm+'·'+romanNum(round),
+    color:CYCLE_COLORS[k%CYCLE_COLORS.length],c2:'#fff8e2',
+    desc:'第 '+n+' 词 · 第 '+round+' 轮回里的一枚'};
+}
+function medalStore(){
+  const f=flow();
+  if(!f.medals||typeof f.medals!=='object') f.medals={};
+  return f.medals;
+}
+function medalCount(){
+  const m=medalStore(); let c=0;
+  for(const k in m){ if(m[k]) c++; }
+  return c;
+}
+function medalNums(){
+  const m=medalStore(), out=[];
+  for(const k in m){ if(m[k]) out.push(Number(k)||0); }
+  out.sort(function(a,b){ return a-b; });
+  return out;
+}
 function unlockBadge(){
-  const f=flow(), n=Math.floor((FEED.runN||0)/300);
-  if(n<=0) return false;
-  if(typeof FEED.badgeAwarded!=='number') FEED.badgeAwarded=0;
-  const first=!f.badge300;
-  let gained=0;
-  if(FEED.badgeAwarded<n){
-    gained=n-FEED.badgeAwarded;
-    FEED.badgeAwarded=n;
-    f.badgeN=(Number(f.badgeN)||0)+gained;
+  const run=FEED.runN||0;
+  if(run<500) return false;
+  const f=flow(), m=medalStore();
+  let got=0;
+  const top=Math.floor(run/500)*500;
+  for(let n=500;n<=top;n+=500){
+    if(!m[String(n)]){
+      m[String(n)]=Date.now();
+      if(!f.medalFirst) f.medalFirst=Date.now();
+      got=Math.max(got,n);
+    }
   }
-  if(first) f.badge300=Date.now();
-  if(!first&&!gained) return false;
+  if(!got) return false;
   save(true); updateHUD();
-  if(first){
-    colorBurst(['#fff4d0','#ffd17a','#ffb3c8','#bfe6ff','#ffffff'],58);
-    goldBurst(32);
-    vibe([16,30,16,30,16,40,16]);
-    tipStatus('词神徽章 · 解锁','本场连续记忆 300 词 · 已记入「我的」',3400);
-  }else{
-    colorBurst(['#fff4d0','#ffd17a'],26);
-    goldBurst(18);
-    vibe([10,24,10,24]);
-    tipStatus('词神徽章 ×'+f.badgeN,'又收下一枚 · 已记入「我的」',2400);
-  }
+  const M=medalDef(got);
+  medalFx(M);
+  tipStatus('勋章 · '+M.name, M.desc+' · 已记入「我的」',3800);
   return true;
 }
+function medalFx(M){
+  if(!M) return;
+  try{
+    let box=document.getElementById('medalfx');
+    if(!box){ box=document.createElement('div'); box.id='medalfx'; document.body.appendChild(box); }
+    box.style.setProperty('--mc',M.color);
+    box.style.setProperty('--mc2',M.c2||M.color);
+    box.innerHTML='<i class="mf-halo"></i><i class="mf-halo b"></i>'+
+      '<div class="mf-in"><div class="mf-k">连击勋章 · '+M.n+'</div>'+
+      '<div class="mf-n">'+esc(M.name)+'</div>'+
+      '<div class="mf-d">'+esc(M.desc)+'</div></div>';
+    box.classList.remove('on'); void box.offsetWidth; box.classList.add('on');
+    setTimeout(function(){ if(box){ box.classList.remove('on'); box.innerHTML=''; } },3400);
+    colorBurst([M.color,'#ffffff',M.c2||'#fff3cf'],46);
+    goldBurst(30);
+    vibe([14,30,14,30,14,46,14,30,20]);
+  }catch(e){}
+}
 const RUN_TIERS=[
-  {min:0,name:'开始记忆',hint:'左右滑认识 · 上下滑不认识',color:'#e9c896'},
-  {min:5,name:'起步',hint:'你已经开始了',color:'#e6c48e'},
-  {min:15,name:'渐入',hint:'节奏对了 · 保持',color:'#ecc26a'},
-  {min:30,name:'心流',hint:'别打断 · 一直滑',color:'#f6d68f'},
-  {min:45,name:'专注',hint:'眼睛跟着词走',color:'#f0cf9a'},
-  {min:60,name:'沉浸',hint:'你已经进入状态了',color:'#ffe4a3'},
-  {min:80,name:'深入',hint:'越往后越稳',color:'#ffd98e'},
-  {min:100,name:'忘我',hint:'词在找你 · 不是你在背词',color:'#fff0c6'},
-  {min:120,name:'通明',hint:'整片词库亮起来了',color:'#ffd9b0'},
-  {min:150,name:'传说',hint:'今晚没人比你更稳',color:'#ffcf7a'},
-  {min:180,name:'传奇',hint:'名字开始被人记住',color:'#ffb88a'},
-  {min:210,name:'星辉',hint:'星尘落在每一张卡上',color:'#b9d8ff'},
-  {min:240,name:'苍穹',hint:'抬头就是整片天空',color:'#a9c4ff'},
-  {min:270,name:'永恒',hint:'时间开始站在你这边',color:'#d9b8ff'},
-  {min:300,name:'词神',hint:'300 词 · 徽章已刻上你的名字',color:'#fff4d0'},
-  {min:360,name:'词宗',hint:'360 词 · 金色开始为你让路',color:'#ffd9a8'},
-  {min:420,name:'词圣',hint:'420 词 · 玫瑰金在为你旋转',color:'#ffc6d2'},
-  {min:480,name:'词帝',hint:'480 词 · 冷光星环已经点亮',color:'#b9f0ff'},
-  {min:540,name:'词皇',hint:'540 词 · 紫金光幕覆盖整片词海',color:'#e4b8ff'},
-  {min:600,name:'词神·极',hint:'600 词 · 此后每 20 词一次极光',color:'#fffbe6'}
+  {min:0,name:'微光',hint:'左右滑认识 · 上下滑不认识',color:'#e9c896'},
+  {min:5,name:'初阶',hint:'一级台阶 · 你已经开始了',color:'#e6c48e'},
+  {min:15,name:'滴泉',hint:'一滴一滴 · 词开始落进来',color:'#efc98d'},
+  {min:30,name:'抽芽',hint:'新的东西正在长出来',color:'#f0cf8e'},
+  {min:45,name:'见山',hint:'山在前面 · 别急着抬头',color:'#ecc26a'},
+  {min:60,name:'入林',hint:'树越来越密 · 跟着自己的节奏',color:'#f6d68f'},
+  {min:80,name:'涉川',hint:'水声盖过杂念',color:'#f0cf9a'},
+  {min:100,name:'叩门',hint:'一百词 · 门开了',color:'#ffe4a3'},
+  {min:120,name:'望月',hint:'月亮已经升起来',color:'#e8d3a4'},
+  {min:150,name:'拾星',hint:'伸手就能摘到',color:'#ffd98e'},
+  {min:180,name:'定向',hint:'罗盘知道你要去哪',color:'#fff0c6'},
+  {min:210,name:'星云',hint:'星云在你身后展开',color:'#e8dcc0'},
+  {min:240,name:'生翼',hint:'翅膀长出来了',color:'#ffd9b0'},
+  {min:270,name:'登塔',hint:'往塔顶再走一层',color:'#dfe6ff'},
+  {min:300,name:'启钥',hint:'钥匙已经在你手里',color:'#ffcf7a'},
+  {min:360,name:'开眼',hint:'眼睛彻底睁开',color:'#b9d8ff'},
+  {min:420,name:'燃焰',hint:'焰心烧得正旺',color:'#a9c4ff'},
+  {min:480,name:'惜时',hint:'沙漏开始向下流',color:'#c9d8ff'},
+  {min:540,name:'持盾',hint:'盾牌挡住了所有借口',color:'#b9e4ff'},
+  {min:600,name:'加冕',hint:'王冠落下 · 此后无上限',color:'#fffbe6'},
+  {min:640,name:'刻碑',hint:'名字刻进石头',color:'#ffe7b0'},
+  {min:700,name:'惊雷',hint:'雷声替你开路',color:'#ffd98e'},
+  {min:800,name:'凌云',hint:'云层在你脚下',color:'#ffeec2'},
+  {min:900,name:'鸣铃',hint:'铃声传得很远',color:'#fff3d2'},
+  {min:1000,name:'千羽',hint:'千羽 · 一枚专属勋章',color:'#ffcf7a'},
+  {min:1100,name:'古树',hint:'根扎得比谁都深',color:'#b9d8ff'},
+  {min:1200,name:'天梯',hint:'梯子还在往上',color:'#a9c4ff'},
+  {min:1300,name:'钻石',hint:'压力把你压成了钻石',color:'#c9d8ff'},
+  {min:1400,name:'指环',hint:'指环扣住了这一层',color:'#b9e4ff'},
+  {min:1500,name:'烈日',hint:'烈日 · 一枚专属勋章',color:'#ffd0d8'},
+  {min:1600,name:'双门',hint:'两道门同时为你打开',color:'#d9c8ff'},
+  {min:1700,name:'权杖',hint:'权杖指向更高处',color:'#d9b8ff'},
+  {min:1800,name:'浮城',hint:'城浮在云上',color:'#e4b8ff'},
+  {min:1900,name:'双冠',hint:'双冠压顶',color:'#ffc6d2'},
+  {min:2000,name:'光核',hint:'光核 · 一枚专属勋章',color:'#ffb9c8'},
+  {min:2100,name:'无尽',hint:'无尽 · 路开始没有边',color:'#ffd0d8'},
+  {min:2200,name:'王城',hint:'王城在你身后',color:'#c6b6ff'},
+  {min:2300,name:'怒海',hint:'浪高过桅杆',color:'#b3a8ff'},
+  {min:2400,name:'古镜',hint:'镜子里是新的你',color:'#c9e8ff'},
+  {min:2500,name:'星门',hint:'星门 · 一枚专属勋章',color:'#b9f0ff'},
+  {min:2600,name:'权杖·极',hint:'权杖顶到天',color:'#d8f4ff'},
+  {min:2700,name:'王座',hint:'王座空着 · 等你坐',color:'#fff0c6'},
+  {min:2800,name:'星仪',hint:'星仪转动 · 天象随你',color:'#fff6d6'},
+  {min:2900,name:'源核',hint:'源头就在这颗核里',color:'#ffe9b3'},
+  {min:3000,name:'无界',hint:'此后无上限 · 段位一直循环',color:'#ffffff'}
 ];
+/* 3000 之后仍然无限升段：每 500 词一层，视觉层与名字循环复用，只加圈数 */
+/* ---------- 段位图腾：45 段各有一张专属光绘符号（6×6 + 3×3 两张图集） ---------- */
+const FX_ATLAS1='__FX_ATLAS1__';
+const FX_ATLAS2='__FX_ATLAS2__';
+function tierSym(idx){
+  idx=Math.max(0,Math.floor(Number(idx)||0));
+  if(idx<36) return {u:FX_ATLAS1,c:idx%6,r:Math.floor(idx/6),n:6};
+  const k=(idx-36)%9;
+  return {u:FX_ATLAS2,c:k%3,r:Math.floor(k/3),n:3};
+}
+function symStyle(idx,size){
+  const S=tierSym(idx); size=size||160;
+  if(!S.u) return '';
+  return 'background-image:url('+S.u+');background-size:'+(S.n*size)+'px '+(S.n*size)+'px;background-position:'+(-S.c*size)+'px '+(-S.r*size)+'px;';
+}
+const TIER_CAP=3000, TIER_STEP=500;
+const CYCLE_NAMES=['星海','苍穹','极夜','银河','不朽','神域','永恒','天梯','星冕','词神之王'];
+const CYCLE_COLORS=['#b9d8ff','#a9c4ff','#d9b8ff','#e4b8ff','#ffe9b3','#b9f0ff','#ffc6d2','#fff4d0','#ffd9a8','#fffbe6'];
+const ROMAN=['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+function romanNum(n){
+  n=Math.max(1,Math.floor(Number(n)||1));
+  const map=[[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];
+  let out='';
+  for(let i=0;i<map.length;i++){ while(n>=map[i][0]){ out+=map[i][1]; n-=map[i][0]; } }
+  return out||'I';
+}
 /* 每个段位一句鼓励；不再用“别打断/同向再滑确认”这类指令文案 */
 const TIER_CHEER=[
   '先滑一张，找找自己的节奏',
@@ -1235,9 +1348,24 @@ const TIER_CONFIRM=[
   '极光之下，再滑一次'
 ];
 RUN_TIERS.forEach(function(T,i){ if(TIER_CHEER[i]) T.hint=TIER_CHEER[i]; });
-function tierNow(){ return Math.max(0,Math.min(19,runTier(FEED.runN||0))); }
-function cheerNow(){ return TIER_CHEER[tierNow()]; }
-function confirmCheer(){ return TIER_CONFIRM[tierNow()]; }
+function tierDef(idx){
+  idx=Math.max(0,Math.floor(Number(idx)||0));
+  if(idx<RUN_TIERS.length) return RUN_TIERS[idx];
+  const k=idx-(RUN_TIERS.length-1);
+  return {min:TIER_CAP+k*TIER_STEP,
+    name:'无界·'+romanNum(k+1),
+    color:CYCLE_COLORS[(k-1)%CYCLE_COLORS.length],
+    hint:'第 '+(k+1)+' 层 · 3000 之后段位不再有上限'};
+}
+function lookIndex(idx){
+  idx=Math.max(0,Math.floor(Number(idx)||0));
+  /* 20 组视觉在 600 词之后不会掉回最暗：改在 8-19 之间循环，越往上越亮 */
+  return idx<20?idx:8+((idx-20)%12);
+}
+function lookOf(idx){ return TIER_LOOK[lookIndex(idx)]||TIER_LOOK[0]; }
+function tierNow(){ return Math.max(0,runTier(FEED.runN||0)); }
+function cheerNow(){ const i=tierNow(); return tierDef(i).hint||TIER_CHEER[i%TIER_CHEER.length]; }
+function confirmCheer(){ const i=tierNow(); return TIER_CONFIRM[i]||TIER_CONFIRM[i%TIER_CONFIRM.length]; }
 const TIER_LOOK=[
   {bg:'radial-gradient(132% 80% at 50% 5%,rgba(150,96,54,.16) 0%,transparent 68%)',
    p1:[-18,58,390,320,'rgba(255,188,104,.62)','bgRise',19,.82,'50%'],
@@ -1381,8 +1509,11 @@ const TIER_LOOK=[
    fx:['#ffb3c8','#bfe6ff','#ffd97a'],mode:6}
 ];
 function runTier(n){
+  n=Math.max(0,Number(n)||0);
   let k=0;
   for(let i=0;i<RUN_TIERS.length;i++){ if(n>=RUN_TIERS[i].min) k=i; }
+  /* 3000 之后不封顶：每 TIER_STEP 词再上一层，段位名与视觉层循环复用 */
+  if(n>=TIER_CAP) k+=Math.floor((n-TIER_CAP)/TIER_STEP);
   return k;
 }
 function bgBlob(el,p){
@@ -1412,8 +1543,15 @@ function mountStage(t){
   if(t>=5) return 1;
   return 0;
 }
-function syncBg(tier,combo){
+function syncBg(tier,combo,real){
   let box=document.getElementById('bgflow');
+  /* 金峦只属于刷词页：晚一帧执行的 rAF 不能把背景画到点词/单词本/我的页上 */
+  if(typeof S!=='undefined'&&S&&S.tab&&S.tab!=='feed'){
+    if(box){ box.classList.remove('on'); box.style.display='none'; }
+    BG_TIER=-1;
+    return;
+  }
+  if(box) box.style.display='';
   const on=(Number(combo)||0)>0;
   if(!on){
     BG_TIER=-1;
@@ -1448,7 +1586,8 @@ function syncBg(tier,combo){
     layer.innerHTML='<i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="bveil"></i>'+
       '<i class="bmountveil"></i>'+
       '<span class="bshaft"><b></b><b></b><b></b></span><span class="bhorizon"></span>'+
-      '<i class="bring"></i><i class="bring2"></i><i class="bring3"></i><span class="bstars"></span><i class="bray"></i>';
+      '<i class="bring"></i><i class="bring2"></i><i class="bring3"></i><span class="bstars"></span><i class="bray"></i>'+
+      '<i class="bsym"></i>';
     const mount=document.createElement('div');
     mount.className='bmount';
     const mimg=MOUNT_PRE.cloneNode(false);
@@ -1487,30 +1626,34 @@ function syncBg(tier,combo){
   const ray=layer.querySelector('.bray');
   ray.style.opacity=String(L.ray||0);
   ray.style.animation=L.ray?('bgRay '+(42-t*.9)+'s linear infinite'):'none';
+  const sym=layer.querySelector('.bsym');
+  const symIdx=(typeof real==='number'&&real>=0)?real:tier;
+  if(sym){ sym.setAttribute('style',symStyle(symIdx,264)+'opacity:'+(0.10+t*.0035).toFixed(3)); }
   BG_TIER=t;
 }
 function updateRun(){
   const box=document.getElementById('frun'); if(!box) return;
   const f=flow(), combo=FEED.runN||0, tier=runTier(combo);
-  const T=RUN_TIERS[tier];
-  box.style.setProperty('--tc',T.color);
+  const T=tierDef(tier), nxt=tierDef(tier+1);
+  box.style.setProperty('--tc',T.color||'#e9c896');
   const num=document.getElementById('frNum'); if(num) num.textContent=combo;
-  const nm=document.getElementById('frName'); if(nm) nm.textContent=RUN_TIERS[tier].name;
+  const nm=document.getElementById('frName');
+  if(nm){
+    nm.textContent=T.name;
+    nm.style.fontSize=(T.name.length>6?'19px':'');
+    nm.style.letterSpacing=(T.name.length>6?'.08em':'');
+  }
 
   const bar=document.getElementById('frBar');
   if(bar){
     let p=1;
-    if(tier===RUN_TIERS.length-1) p=combo>=600?((combo-600)%20)/20:0;
-    else{
-      const cur=RUN_TIERS[tier], next=RUN_TIERS[tier+1];
-      p=next?Math.min(1,(combo-cur.min)/(next.min-cur.min)):1;
-    }
-    bar.style.width=(Math.max(0,Math.min(1,p))*100).toFixed(0)+'%';
+    if(nxt&&nxt.min>T.min) p=Math.min(1,Math.max(0,(combo-T.min)/(nxt.min-T.min)));
+    bar.style.width=(p*100).toFixed(1)+'%';
   }
   const tight=box.classList.contains('tight');
-  box.className='frun t'+Math.min(19,tier)+(tight?' tight':'');
-  const bgT=Math.min(19,tier);
-  requestAnimationFrame(function(){ syncBg(bgT,combo); });
+  const look=lookIndex(tier);
+  box.className='frun t'+look+(tight?' tight':'');
+  requestAnimationFrame(function(){ syncBg(look,combo,tier); });
   const hint=document.getElementById('frHint');
   if(hint) hint.textContent=FEED.uiHint||cheerNow();
 }
@@ -1536,10 +1679,11 @@ function colorBurst(cols,n){
 }
 function tierFlash(tier){
   try{
-    const t=Math.max(0,Math.min(19,Number(tier)||0));
+    const t=Math.max(0,Math.floor(Number(tier)||0));
+    const look=lookIndex(t);
     const head=document.getElementById('frun');
-    const T=RUN_TIERS[t]||RUN_TIERS[0];
-    const L=TIER_LOOK[t]||TIER_LOOK[0];
+    const T=tierDef(t);
+    const L=lookOf(t);
     if(head){ head.classList.remove('pulse'); void head.offsetWidth; head.classList.add('pulse'); setTimeout(function(){ if(head) head.classList.remove('pulse'); },700); }
     let fl=document.getElementById('tierfx');
     if(!fl){ fl=document.createElement('div'); fl.id='tierfx'; document.body.appendChild(fl); }
@@ -1549,12 +1693,15 @@ function tierFlash(tier){
     fl.style.setProperty('--c2',L.fx[1]||L.fx[0]);
     fl.style.setProperty('--c3',L.fx[2]||L.fx[0]);
     const low=t<6, soft=t>=6&&t<10;
-    fl.innerHTML='<span class="tx-name">'+esc(T.name)+'</span>';
+    fl.innerHTML='<i class="tsym" style="'+symStyle(t,168)+'"></i><span class="tx-name">'+esc(T.name)+'</span>';
+    document.body.classList.add('tf');
+    clearTimeout(window.__tfTimer);
+    window.__tfTimer=setTimeout(function(){ document.body.classList.remove('tf'); },1850);
     fl.className='on m'+L.mode+(low?' low':'')+(soft?' soft':'');
     setTimeout(function(){
       if(fl&&fl.dataset.n===token){ fl.className=''; fl.innerHTML=''; }
     },1600);
-    vibe(t>=8?[10,28,10,28,10]:[10,26,10]);
+    vibe(look>=8?[10,28,10,28,10]:[10,26,10]);
   }catch(e){}
 }
 function scheduleRequeue(w,n){

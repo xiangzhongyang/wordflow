@@ -1865,5 +1865,63 @@ body.reading .fnext,body.reading .fnextword{display:none!important}
 .e-mem .memtext{margin-top:2px;padding:7px 9px;border-left:2px solid rgba(176,132,72,.45);border-radius:0 7px 7px 0;background:rgba(255,255,255,.38);font-size:11.5px;line-height:1.7;color:#5d4831}
 /* 词卡手势与释义滚动全部由 JS 接管，禁用系统原生滚动，避免 pointercancel 卡死 */
 #fstage,#fcard,#fcard .fbentry,#fcard.flip,#fcard.lock,#fcard.ms{touch-action:none!important}
+
+/* ===== 6.9.9：连击层到 3000、无限循环；每 500 词一枚连击勋章 ===== */
+/* 卡片升温：600 / 800 / 1500 / 2400 四道新层级 */
+.fcard.t4{box-shadow:0 16px 34px -22px rgba(0,0,0,.8),0 0 0 2px rgba(255,214,150,.85),0 0 40px -4px rgba(255,205,120,.95),0 0 76px -18px rgba(255,180,90,.55)}
+.fcard.t5{box-shadow:0 16px 34px -22px rgba(0,0,0,.8),0 0 0 2px rgba(214,196,255,.9),0 0 44px -4px rgba(188,164,255,.95),0 0 88px -16px rgba(150,140,255,.5)}
+.fcard.t6{box-shadow:0 16px 34px -22px rgba(0,0,0,.8),0 0 0 2.5px rgba(255,248,214,1),0 0 52px -2px rgba(255,240,190,1),0 0 104px -14px rgba(255,220,150,.65)}
+
+/* 连击勋章：全屏一击（金色圆环 + 名字 + 日期感） */
+#medalfx{position:fixed;inset:0;z-index:60;pointer-events:none;display:flex;align-items:center;justify-content:center;opacity:0}
+#medalfx.on{opacity:1;animation:mfin .55s cubic-bezier(.2,.9,.2,1)}
+#medalfx .mf-halo{position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;border-radius:50%;
+  border:1.5px solid var(--mc);box-shadow:0 0 24px -4px var(--mc),inset 0 0 22px -12px var(--mc);opacity:0}
+#medalfx.on .mf-halo{animation:mfring 1.9s ease-out}
+#medalfx .mf-halo.b{width:220px;height:220px;margin:-110px 0 0 -110px;border-color:var(--mc2);animation-delay:.09s;animation-duration:2.2s}
+#medalfx.on .mf-halo.b{animation:mfring 2.2s ease-out .09s}
+#medalfx .mf-in{position:relative;text-align:center;padding:22px 30px;border-radius:20px;
+  background:radial-gradient(120% 120% at 50% 0%,rgba(255,246,214,.10),rgba(20,14,8,.72));
+  border:1px solid rgba(255,238,196,.22);box-shadow:0 22px 60px -22px rgba(0,0,0,.9),0 0 60px -20px var(--mc)}
+#medalfx .mf-k{font-size:9.5px;letter-spacing:.24em;color:rgba(255,240,208,.6)}
+#medalfx .mf-n{font-family:'Noto Serif SC',serif;font-size:29px;line-height:1.3;letter-spacing:.14em;margin:4px 0 2px;color:var(--mc);text-shadow:0 0 26px var(--mc),0 0 6px rgba(255,255,255,.5)}
+#medalfx .mf-d{font-size:10.5px;color:rgba(240,226,200,.72);letter-spacing:.04em}
+@keyframes mfring{0%{transform:scale(.62);opacity:0}18%{opacity:.9}100%{transform:scale(1.5);opacity:0}}
+@keyframes mfin{0%{opacity:0;transform:scale(.9)}100%{opacity:1;transform:scale(1)}}
+
+/* 我的：勋章墙 */
+.mwcard{border:1px solid rgba(229,176,106,.16);border-radius:16px;padding:13px 14px 11px;margin-bottom:12px;background:rgba(255,246,222,.02)}
+.mw-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.mw-h b{font-family:'Noto Serif SC',serif;font-size:13px;color:#f3e0b8;letter-spacing:.08em}
+.mw-h span{font-size:9.5px;color:#9b8464;letter-spacing:.02em}
+.mw-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.md{position:relative;text-align:center;padding:9px 4px 7px;border-radius:11px;border:1px solid rgba(229,176,106,.14);background:rgba(255,255,255,.012)}
+.md.on{border-color:rgba(229,176,106,.38);background:linear-gradient(160deg,rgba(246,214,150,.14),rgba(246,214,150,.03));box-shadow:0 0 18px -12px rgba(240,196,100,.9)}
+.md.off{opacity:.4;filter:saturate(.3)}
+.md .md-ic{display:block;width:26px;height:26px;margin:0 auto 4px}
+.md .md-ic svg{width:26px;height:26px;display:block}
+.md b{display:block;font-family:'Noto Serif SC',serif;font-size:11px;font-weight:500;color:#e7d3ae;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.md s{display:block;margin-top:2px;font-size:8.5px;color:#8c775a;text-decoration:none;letter-spacing:.02em}
+.md.on s{color:#b99a6d}
+.mw-tip{margin-top:9px;font-size:9.5px;color:#8c775a;letter-spacing:.02em}
+
+/* ===== 6.10.0：每个段位一张专属光绘符号（6×6 + 3×3 图集），背景与升段共用 ===== */
+.bglayer .bsym{position:absolute;left:50%;top:calc(var(--ringY,320px));width:264px;height:264px;margin:-132px 0 0 -132px;
+  background-repeat:no-repeat;background-color:transparent;mix-blend-mode:screen;filter:saturate(1.15);
+  opacity:.09;animation:bsymDrift 28s ease-in-out infinite;will-change:transform;pointer-events:none}
+.bglayer .bsym.dim{opacity:0!important;transition:opacity .28s ease}
+body.tf .bglayer .bsym{opacity:0!important;transition:opacity .3s ease}
+@keyframes bsymDrift{0%{transform:rotate(-4deg) scale(1)}50%{transform:rotate(4deg) scale(1.07)}100%{transform:rotate(-4deg) scale(1)}}
+#tierfx .tsym{position:absolute;left:50%;top:16.5%;width:168px;height:168px;margin:-84px 0 0 -84px;
+  background-repeat:no-repeat;mix-blend-mode:screen;opacity:0;pointer-events:none;
+  filter:drop-shadow(0 0 18px var(--c1));animation:tsymIn 2.1s cubic-bezier(.16,.86,.22,1) both;
+  -webkit-mask-image:radial-gradient(closest-side,rgba(0,0,0,1) 58%,rgba(0,0,0,.55) 78%,transparent 100%);
+  mask-image:radial-gradient(closest-side,rgba(0,0,0,1) 58%,rgba(0,0,0,.55) 78%,transparent 100%)}
+@keyframes tsymIn{
+  0%{opacity:0;transform:scale(.55) rotate(-14deg)}
+  14%{opacity:1;transform:scale(1.03) rotate(-4deg)}
+  76%{opacity:.95;transform:scale(1.09) rotate(3deg)}
+  100%{opacity:0;transform:scale(1.24) rotate(7deg)}
+}
 </style>
 </head>

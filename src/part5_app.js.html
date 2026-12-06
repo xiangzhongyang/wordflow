@@ -351,12 +351,22 @@ function renderMe(){
          '<div style="flex:1"><b style="display:block;font-family:Noto Serif SC,serif;font-size:20px;color:#f3d6a4">'+(run.best||0)+'</b><i style="font-style:normal;font-size:9.5px;color:#8d765b">最长连击</i></div>'+
        '</div></div>';
   }
-  if(f.badge300){
-    const dd=new Date(f.badge300), ds=(dd.getMonth()+1)+' 月 '+dd.getDate()+' 日';
-    const bn=badgeCount();
-    const BSVG='<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8.5" fill="none" stroke="#7a4a0a" stroke-width="1.3"/><path d="M12 7.4l1.35 2.9 3.15.4-2.35 2.2.62 3.1L12 14.4l-2.77 1.6.62-3.1L7.5 10.7l3.15-.4z" fill="#7a4a0a"/><path d="M9 19.5l-1.2 2.2M15 19.5l1.2 2.2" stroke="#7a4a0a" stroke-width="1.2"/></svg>';
-    h+='<div class="badgecard"><div class="seal">'+BSVG+'</div><div class="bt"><b>词神徽章</b><span>每 300 词 1 枚 · 首枚 '+ds+' 解锁</span></div><i class="tag">×'+bn+'</i></div>';
+  const meds=medalStore(), mCnt=medalCount(), mNums=medalNums();
+  const curRun=FEED.runN||0;
+  const gotMax=mNums.length?mNums[mNums.length-1]:0;
+  const wallTop=Math.max(3000,gotMax,Math.ceil((curRun+1)/500)*500);
+  let mdCells='';
+  for(let n=500;n<=wallTop;n+=500){
+    const M=medalDef(n), on=!!meds[String(n)], ts=Number(meds[String(n)])||0;
+    const dd=ts?new Date(ts):null, ds=dd?((dd.getMonth()+1)+'/'+dd.getDate()):'';
+    mdCells+='<div class="md'+(on?' on':'')+'" title="'+esc(M.name+' · '+n+' 词'+(ds?' · '+ds+' 解锁':''))+'">'+
+      '<i class="md-ic" style="color:'+(on?M.color:'#7a6448')+'">'+MEDAL_SVG+'</i>'+
+      '<b>'+esc(M.name)+'</b><s>'+n+(on?' · '+ds:'')+'</s></div>';
   }
+  const nextN=(Math.floor(curRun/500)+1)*500;
+  h+='<div class="mwcard"><div class="mw-h"><b>连击勋章</b><span>每 500 词 1 枚 · 已得 '+mCnt+' 枚</span></div>'+
+     '<div class="mw-grid">'+mdCells+'</div>'+
+     '<div class="mw-tip">本场连击 '+curRun+' 词 · 下一枚 '+nextN+' 词（还差 '+Math.max(0,nextN-curRun)+'）</div></div>';
   h+='<div class="mestat">'+
      '<div class="cell"><b>'+f.day.n+'</b><i>今天刷了</i></div>'+
      '<div class="cell"><b>'+streak+'</b><i>连续天数</i></div>'+
@@ -476,7 +486,7 @@ window.addEventListener('resize',function(){
     try{
       if(S.tab==='feed'){
         fitCardWord();
-        syncBg(runTier(FEED.runN||0), FEED.runN||0);
+        syncBg(lookIndex(runTier(FEED.runN||0)), FEED.runN||0, runTier(FEED.runN||0));
       }else if(S.tab==='point'){
         const lay=pointLayout();
         if(lay.cols*lay.rows!==(flow().pointSize||0)) ensurePointGroup();
@@ -488,9 +498,11 @@ window.addEventListener('resize',function(){
 
 (function boot(){
   const f=flow(), now=Date.now();
-  const resumed=!!(f.runAt && now-f.runAt<10*60*1000 && f.runDay===todayKey());
+  /* 1 小时内回来就接上原连击，跨零点也算；超过 1 小时才归零 */
+  const resumed=!!(f.runAt && now-f.runAt<60*60*1000);
   if(resumed){
     FEED.runN=Number(f.runN)||0;
+    f.runDay=todayKey();
   }else{
     f.combo=0; f.runN=0; f.runAt=0; f.runDay=''; FEED.runN=0;
   }
