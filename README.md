@@ -11,8 +11,8 @@
 ![HTML](https://img.shields.io/badge/frontend-single%20html-e34c26?logo=html5&logoColor=white)
 ![deps](https://img.shields.io/badge/dependencies-0-blue)
 ![words](https://img.shields.io/badge/%E8%AF%8D%E5%BA%93-5%2C601-d4a24a)
-![release](https://img.shields.io/github/v/release/xiangzhongyang/wordflow?color=d4a24a)
 ![license](https://img.shields.io/badge/license-MIT-green)
+![release](https://img.shields.io/github/v/release/xiangzhongyang/wordflow?color=d4a24a)
 
 </div>
 
@@ -27,6 +27,7 @@
 - **判断优先**：认识就往右滑，不认识就往左滑。不设选择题，不设拼写题。
 - **记忆写在卡上**：5,601 个词，每个词都有一条为它单独写的记忆，词根、谐音或者一个具体画面。
 - **看得见进度**：连击、段位、强度、14 天热力图全在本地，关了页面也在。
+- **一直往上走**：45 个段位从「微光」铺到 3,000 词的「无界」，3,000 之后不封顶，每 500 词再上一层；每个段位都有自己的名字、颜色和一枚专属光绘符号——它平时淡在连击数字背后，升段时整枚亮起来；每 500 词发一枚连击勋章，各有自己的名字和颜色。
 
 ---
 
@@ -104,16 +105,16 @@ open 词流-刷词单词本.html          # macOS
 # start 词流-刷词单词本.html      # Windows
 ```
 
-双击也行。单个文件，4.1 MB，不请求任何外部资源，断网可用。数据存在浏览器 `localStorage` 里。
+双击也行。单个文件，4.7 MB，不请求任何外部资源，断网可用。数据存在浏览器 `localStorage` 里。
 
 想放到手机上：把 HTML 丢进手机任意目录用浏览器打开，或者「添加到主屏幕」，都是一样的。
 
 ### 方式二：装 Android 包
 
-去 [Releases](https://github.com/xiangzhongyang/wordflow/releases/latest) 下 **`wordflow-6.9.8.apk`**（1.9 MB，versionCode 68 / 6.9.8），装上就能用，不用配环境：
+到 [**Releases**](https://github.com/xiangzhongyang/wordflow/releases/latest) 下载 `wordflow-6.10.0.apk`（2.4 MB，versionCode 72 / 6.10.0），传进手机点开安装：
 
 ```bash
-adb install -r wordflow-6.9.8.apk
+adb install -r wordflow-6.10.0.apk
 ```
 
 想自己重新打包：
@@ -164,11 +165,11 @@ python3 src/build.py           # 输出 词流-刷词单词本.html
 | `ANDROID_JAR` | `platforms/android-34/android.jar` | 编译用的平台包 |
 | `JAVAC` | `PATH` 里的 `javac` | JDK 8 以上 |
 | `KEYSTORE` | `apk/debug.keystore` | 没有就用未签名包顶上，Android 会拒装 |
-| `VERSION_CODE` / `VERSION_NAME` | `68` / `6.9.8` | 同时要改 `AndroidManifest.xml` |
+| `VERSION_CODE` / `VERSION_NAME` | `72` / `6.10.0` | 同时要改 `AndroidManifest.xml` |
 | `OUT_APK` | `词流.apk` | 输出文件名 |
 
 ```bash
-ANDROID_SDK=~/Android/Sdk VERSION_NAME=6.9.9 bash apk/build_apk.sh
+ANDROID_SDK=~/Android/Sdk VERSION_NAME=6.10.0 bash apk/build_apk.sh
 ```
 
 八步全在里面：`aapt2 compile` → `aapt2 link` → `javac` → `d8` → 塞 `classes.dex` → `zipalign` → `apksigner`。没有 Gradle，因为它对一个 WebView 壳来说太重了。
@@ -179,9 +180,13 @@ ANDROID_SDK=~/Android/Sdk VERSION_NAME=6.9.9 bash apk/build_apk.sh
 
 **手势**：右滑认识、左滑不认识、同向再滑一次落定、反向滑改判、下滑收卡、上滑已掌握。判定区在卡片上，底栏按钮是给不想滑的人准备的。
 
-**连击**：连续答对累加，答错归零。**10 分钟内重新打开不会掉**——写完 `runAt` 时间戳，重进页面先看是不是同一天、是不是 10 分钟以内，是就接上原来的数字，跨天则清零。
+**连击**：连续答对累加，答错归零。**1 小时内重新打开不会掉**——写完 `runAt` 时间戳，重进页面只看隔了多久，1 小时以内就接上原来的数字（跨零点也算），超过 1 小时才清零。
 
-**段位**：20 段，从「开始记忆」到「词皇」，按本轮刷过的词数升，0 → 600，600 之后每 20 词放一次极光。升段时数字外面那圈金环会亮起来，配一句鼓励，不再写「再滑一次确认」这种指令话。
+**段位**：45 个段位，一路从「微光」（0）铺到「无界」（3,000）——微光、初阶、滴泉、抽芽、见山、入林、涉川、叩门、望月、拾星、定向、星云、生翼、登塔、启钥、开眼、燃焰、惜时、持盾、加冕、刻碑、惊雷、凌云、鸣铃、千羽、古树、天梯、钻石、指环、烈日、双门、权杖、浮城、双冠、光核、无尽、王城、怒海、古镜、星门、权杖·极、王座、星仪、源核、无界。每一段都有自己的名字、一句鼓励语和一枚**专属光绘符号**（36 枚主图集 + 9 枚终章图集）：它平时以 10% 的透明度漂在连击数字背后，像一层会呼吸的图腾；升段的那一刻，同一枚符号会放大亮起、盖住数字 2 秒，然后碎成光。3,000 之后不封顶：每 500 词再上一层（无界·II、III、IV …），符号按 9 枚终章循环。旧版 600 之后每 20 词一次的极光还在，3,000 之后加密到每 10 词一次。
+
+**连击勋章**：每满 **500 词**发一枚，各有专属名字与颜色——破晓（500）、千羽（1000）、烈日（1500）、光核（2000）、星门（2500）、无界（3000）；3,000 之后继续按 500 一枚，名字循环、圈数递增（曜金·I、星河·I …）。勋章会全屏亮一次，之后收进「我的」页的勋章墙，没拿到的灰着摆在那里，告诉你还差多少。
+
+**抽考**：已掌握的词不会永远消失——遇到过「不认识」的，答错次数越多越容易被重新抽回来（同一档里随机，避免老盯着一个词）。抽考时答「认识」，这个词的旧账就一笔勾销：次数清零，之后按正常的 7/30/60 天节奏复习。
 
 **金卡**：每 10 张里挑一张低频考点做成金卡，正面左上角标「金卡 · 低频考点」，答对多给一格强度。
 
@@ -208,11 +213,23 @@ wordflow/
 │   ├── trim_dict.py          完整词典 → 词池词典
 │   └── *.json                词池、词典、记忆、易混表
 └── apk/
-    ├── build_apk.sh          八步打包
+    ├── build_apk.sh          八步打包（产物 apk/词流.apk 不入库，走 Releases 发布）
     ├── AndroidManifest.xml
     ├── java/…/MainActivity.java
     └── res/                  图标与主题
 ```
+
+---
+
+## 更新记录
+
+| 版本 | 内容 |
+| --- | --- |
+| **6.10.0** | 大改特效：45 个段位全部重新命名（微光 → 无界），每个段位配一张 AI 生成的光绘符号（36 枚主图集 + 9 枚终章图集，内嵌 WebP）；符号平时淡在连击数字背后（10% 透明度、28 秒极慢漂移），升段时放大亮起 2 秒；图集逐格自适应去底、边缘渐隐，暗底不留方块 |
+| **6.9.11** | 已掌握的词被抽考回来时，答「认识」（或直接上滑「已经掌握」）会把历史「不认识」记录清零：`u` / `wn` 归 0，不再被优先抽考，也不再挂在回炉队列 |
+| **6.9.10** | 连击恢复窗口从 10 分钟放宽到 **1 小时**（只看间隔，跨零点也接上） |
+| **6.9.9** | 段位从 600 扩到 3,000 并取消上限（每 500 词一层，视觉 8–19 循环）；新增连击勋章：每 500 词一枚，500 / 1000 / 1500 / 2000 / 2500 / 3000 各有专属名与色，3,000 之后继续无限；「我的」新增勋章墙；词卡升温档位补到 600 / 800 / 1500 / 2400 |
+| 6.9.8 | 修 `jumpTo` 跳词时上一张卡的易混标签与金卡标记残留；词典瘦身 26 MB → 2.7 MB（5,601 词），APK 11.7 MB → 1.9 MB；打包脚本全参数化 |
 
 ---
 
