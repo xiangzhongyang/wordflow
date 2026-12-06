@@ -339,8 +339,8 @@ function renderMe(){
   h+='<div class="topbar" style="padding-left:0;padding-right:0;padding-bottom:6px"><div class="brand"><div class="mark"></div><h1>我的</h1><b>DATA</b></div></div>';
   const poolN=(typeof POOL!=='undefined'&&POOL&&POOL.list)?POOL.list.length:0;
   const msPct=poolN?Math.round(b.ms/poolN*1000)/10:0;
-  const dMs=Number((flow().day||{}).master)||0;
-  h+='<div class="mshero"><div class="n">'+b.ms+'</div><div class="t"><b>累计掌握</b><span>词库共 '+poolN+' 词，已拿下 '+msPct+'%'+(dMs?' · 今天 +'+dMs:'')+'</span></div></div>';
+  const _f=flow(); const dMs=Number(((_f.mdays||{})[todayKey()])||(_f.day||{}).master||0);
+  h+='<div class="mshero"><div class="n">'+b.ms+'</div><div class="t"><b>累计掌握</b><span>词库共 '+poolN+' 词，已拿下 '+msPct+'% · 今天 +'+dMs+'</span></div></div>';
   const run=FEED.session;
   if(run&&run.n){
     h+='<div class="c6card" style="border:1px solid rgba(229,176,106,.16);border-radius:16px;padding:12px 14px;margin-bottom:12px">'+

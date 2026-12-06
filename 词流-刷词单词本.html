@@ -1385,6 +1385,12 @@ body.reading .fnextword{position:static;display:block;text-align:center;font-siz
 .fcard.gold .frel{background:linear-gradient(180deg,rgba(246,214,140,.9),rgba(230,186,102,.85));border-color:rgba(160,105,18,.45);color:#5c3a0c;font-weight:600;letter-spacing:.06em}
 .fcard.gold .fph,.fcard.gold .fexzh{color:#7a5a30}
 .fcard.gold .fbadge{background:#4a2c07;color:#ffe6a8}
+/* 今日掌握 chip */
+.fh-day{flex:0 0 auto;display:flex;align-items:center;gap:3px;height:26px;padding:0 9px;border-radius:99px;
+  border:1px solid rgba(240,196,101,.26);background:rgba(240,196,101,.05);color:#c6ab84;
+  font-size:10px;letter-spacing:.06em;line-height:1;white-space:nowrap}
+.fh-day b{font-weight:600;color:#f0c465;font-size:11px;letter-spacing:0}
+.fh-day.hot{border-color:rgba(240,196,101,.55);background:rgba(240,196,101,.13);color:#f6dfb6}
 .fh-review{flex:0 0 auto;display:flex;align-items:center;gap:4px;height:28px;padding:0 11px;border-radius:14px;
   border:1px solid rgba(240,196,101,.30);background:rgba(240,196,101,.06);color:#e8c07a;
   font-size:11px;letter-spacing:.10em;line-height:1;cursor:pointer;user-select:none;
@@ -3005,6 +3011,8 @@ function flow(){
   if(!f.achMig){
     f.achMig=1;
     if(typeof f.day.master!=='number') f.day.master=0;
+    if(!f.mdays||typeof f.mdays!=='object') f.mdays={};
+    if(!f.mdays[todayKey()]&&Number(f.day.master)>0) f.mdays[todayKey()]=Number(f.day.master);
     Object.keys(f.sched).forEach(function(w){
       const s=f.sched[w]; if(!s) return;
       if(typeof s.okN!=='number') s.okN=f.ms[w]?2:Math.min(1,Number(s.streak)||0);
@@ -3619,7 +3627,7 @@ function applyRate(w,v,opt){
       if(s.okN>=2){
         f.ms[w]=1; dropHold(w); s.ok=2; s.lv=6; s.okN=2;
         s.rep=Math.max(2,s.streak); wait=10;
-        if(!s.msN){ f.day.master=(Number(f.day.master)||0)+1; s.msN=1; }
+        if(!s.msN){ f.day.master=(Number(f.day.master)||0)+1; s.msN=1; f.mdays=f.mdays||{}; const _k=todayKey(); f.mdays[_k]=(Number(f.mdays[_k])||0)+1; }
         if(s.wn) s.wn=0;
       }else{
         s.ok=1; s.lv=Math.min(6,Math.max(1,Number(s.lv)||1));
@@ -3651,7 +3659,7 @@ function applyRate(w,v,opt){
     /* 直接上滑「已经掌握」：算 3 次连续认识，120 张后抽查 */
     f.ms[w]=1; s.ok=2; s.lv=6; s.okN=2;
     s.streak=Math.max(3,(Number(s.streak)||0)+1);
-    if(!s.msN){ f.day.master=(Number(f.day.master)||0)+1; s.msN=1; }
+    if(!s.msN){ f.day.master=(Number(f.day.master)||0)+1; s.msN=1; f.mdays=f.mdays||{}; const _k=todayKey(); f.mdays[_k]=(Number(f.mdays[_k])||0)+1; }
     s.rep=s.streak; s.lastWait=25; s.dueCard=n+25;
     s.u=0; s.wn=0;
     f.relearn=(f.relearn||[]).filter(function(x){ return !(x&&x.w===w); });
@@ -3874,6 +3882,7 @@ function hudHTML(){
   return '<div class="fhead">'+
     '<div class="fh-brand"><span class="fh-logo"></span><span class="t">'+(S.review?'复习':'词流')+'</span><i>'+(S.review?'REVIEW':'CET-4+')+'</i></div>'+
     (bn>0?'<div class="fh-medal" id="hudMedal" title="'+(last?esc('勋章 · '+last.name):'连击勋章')+' ×'+bn+'">'+MEDAL+'<span class="fn" id="hudMedalN">×'+bn+'</span></div>':'')+
+    '<div class="fh-day'+(hudDayN()>0?' hot':'')+'" id="hudDay" title="今天新掌握的词数">今日<b>+'+hudDayN()+'</b></div>'+
     '<div class="fh-spacer"></div>'+
     '<div class="fh-review'+(S.review?' on':'')+'" data-act="review" title="'+(S.review?'回到刷词':'复习很久没见、错过最多的词')+'">'+
       (S.review
@@ -4848,7 +4857,21 @@ function syncBg(tier,combo,real){
   if(sym){ sym.setAttribute('style',symStyle(symIdx,264)+'opacity:'+(0.10+t*.0035).toFixed(3)); }
   BG_TIER=t;
 }
+function hudDayN(){
+  try{
+    const f=flow(), k=todayKey();
+    const m=(f.mdays&&f.mdays[k])||0;
+    return Number(m)||Number((f.day||{}).master)||0;
+  }catch(e){ return 0; }
+}
+function refreshHudDay(){
+  const el=document.getElementById('hudDay'); if(!el) return;
+  const n=hudDayN();
+  el.innerHTML='今日<b>+'+n+'</b>';
+  if(n>0) el.classList.add('hot'); else el.classList.remove('hot');
+}
 function updateRun(){
+  refreshHudDay();
   const box=document.getElementById('frun'); if(!box) return;
   const f=flow(), combo=FEED.runN||0, tier=runTier(combo);
   const T=tierDef(tier), nxt=tierDef(tier+1);
@@ -5745,8 +5768,8 @@ function renderMe(){
   h+='<div class="topbar" style="padding-left:0;padding-right:0;padding-bottom:6px"><div class="brand"><div class="mark"></div><h1>我的</h1><b>DATA</b></div></div>';
   const poolN=(typeof POOL!=='undefined'&&POOL&&POOL.list)?POOL.list.length:0;
   const msPct=poolN?Math.round(b.ms/poolN*1000)/10:0;
-  const dMs=Number((flow().day||{}).master)||0;
-  h+='<div class="mshero"><div class="n">'+b.ms+'</div><div class="t"><b>累计掌握</b><span>词库共 '+poolN+' 词，已拿下 '+msPct+'%'+(dMs?' · 今天 +'+dMs:'')+'</span></div></div>';
+  const _f=flow(); const dMs=Number(((_f.mdays||{})[todayKey()])||(_f.day||{}).master||0);
+  h+='<div class="mshero"><div class="n">'+b.ms+'</div><div class="t"><b>累计掌握</b><span>词库共 '+poolN+' 词，已拿下 '+msPct+'% · 今天 +'+dMs+'</span></div></div>';
   const run=FEED.session;
   if(run&&run.n){
     h+='<div class="c6card" style="border:1px solid rgba(229,176,106,.16);border-radius:16px;padding:12px 14px;margin-bottom:12px">'+
