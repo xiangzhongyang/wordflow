@@ -1,4 +1,4 @@
-# publish-v4
+# publish-v5
 name: publish-wordflow
 
 on:
@@ -22,10 +22,10 @@ jobs:
       - name: Fetch
         run: |
           fetch() { curl -fsSL -k --http1.1 --retry 3 --max-time 240 -A "Mozilla/5.0" -o "$2" "$1"; }
-          fetch "https://aka.doubaocdn.com/s/nLElRKuBch" html.tmp
-          fetch "https://aka.doubaocdn.com/s/xsOL5FcQsT" apk.tmp
-          fetch "https://aka.doubaocdn.com/s/hTRAIgcXa7" README.md
-          fetch "https://aka.doubaocdn.com/s/kMcbxvAVtf" src.zip
+          fetch "https://aka.doubaocdn.com/s/WYBx7cEmLQ" html.tmp
+          fetch "https://aka.doubaocdn.com/s/OnFXKKEH5L" apk.tmp
+          fetch "https://aka.doubaocdn.com/s/IObplvHTus" README.md
+          fetch "https://aka.doubaocdn.com/s/it3JTbhfAw" src.zip
           ls -l html.tmp apk.tmp README.md src.zip
           md5sum html.tmp apk.tmp
           rm -rf src
@@ -36,19 +36,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp apk.tmp wordflow-6.10.0.apk
-          if gh release view v6.10.0 >/dev/null 2>&1; then
-            gh release upload v6.10.0 wordflow-6.10.0.apk --clobber
+          cp apk.tmp wordflow-6.10.1.apk
+          if gh release view v6.10.1 >/dev/null 2>&1; then
+            gh release upload v6.10.1 wordflow-6.10.1.apk --clobber
           else
-            gh release create v6.10.0 wordflow-6.10.0.apk --title "词流 6.10.0" --notes "45 个段位全部改名，每段一枚专属光绘符号：平时淡在连击数字背后，升段时放大亮起。"
+            gh release create v6.10.1 wordflow-6.10.1.apk --title "词流 6.10.1" --notes "刷词页右上角新增复习入口：只从已掌握词里取，按「多久没见 + 历史错几次」加权抽词；答不认识立刻标记为没掌握。"
           fi
 
       - name: Sync tree
         run: |
           mv html.tmp "词流-刷词单词本.html"
-          rm -rf .diag wordflow-6.10.0.apk apk.tmp src.zip
+          rm -rf .diag src.zip
+          rm -f wordflow-*.apk apk.tmp
           git config user.name "wordflow-bot"
           git config user.email "wordflow-bot@users.noreply.github.com"
           git add -A
-          git commit -m "chore: sync 6.10.0 html + src + README [skip ci]" || echo "nothing to commit"
+          git commit -m "chore: sync 6.10.1 html + src + README [skip ci]" || echo "nothing to commit"
           git push
