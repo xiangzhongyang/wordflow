@@ -1,4 +1,4 @@
-# publish-v11 · 6.10.2 · 由 runner 自己构建 HTML 与 APK
+# publish-v12 · 6.10.2 · runner 构建（patch 已并入源码）
 name: publish-wordflow
 
 on:
@@ -19,9 +19,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Apply patch
+      - name: Prepare sources
         run: |
-          git apply --whitespace=nowarn wordflow-6.10.2.diff
+          if [ -f wordflow-6.10.2.diff ]; then
+            git apply --whitespace=nowarn wordflow-6.10.2.diff || echo "patch already applied"
+          fi
           sed -i 's/android:versionCode="[0-9]*"/android:versionCode="74"/; s/android:versionName="[^"]*"/android:versionName="6.10.2"/' apk/AndroidManifest.xml
           cat > fix.py <<'PY'
           s=open('README.md',encoding='utf-8').read()
