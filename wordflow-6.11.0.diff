@@ -1,0 +1,78 @@
+--- a/src/part4_feed.js.html
++++ b/src/part4_feed.js.html
+@@ -493,3 +493,4 @@
+ }
+-function nextByCard(relax){
++/* kind: 'retest' 答过一次等着复考的；'wrong' 错过的；'any' 都行 */
++function nextByCard(relax,kind){
+   const f=flow(), n=Number(f.cardN)||0, cand=[];
+@@ -504,5 +505,8 @@
+     if(w===FEED.cur||w===FEED.prev) continue;
++    const lapses=Number(s.lapses)||0, okN=Number(s.okN)||0;
++    if(kind==='retest'&&!(okN>=1)) continue;   /* 只要认识过一次，就差最后一步，必须排回来 */
++    if(kind==='wrong'&&!(lapses>0)) continue;              /* 错过的词 */
+     const over=n-(Number(s.dueCard)||0);
+     if(!relax&&over<0) continue;
+-    const sc=(over<0?over*0.5:over)+(Number(s.lapses)||0)*10+(Number(s.wn)||0)*3;
++    const sc=(over<0?over*0.5:over)+lapses*10+(Number(s.wn)||0)*3;
+     cand.push([sc,w]);
+@@ -514,2 +518,18 @@
+ }
++/* 追债：只要这个词还没掌握，就一定塞回队列——完全不看 dueCard 算没算到 */
++function nextMustReturn(){
++  const f=flow(), n=Number(f.cardN)||0, cand=[];
++  for(const w in f.sched){
++    const s=f.sched[w];
++    if(!s||!s.seen||f.ms[w]) continue;
++    if(f.queue.indexOf(w)>=0) continue;
++    if(w===FEED.cur||w===FEED.prev) continue;
++    if(!seedOK(w)) continue;
++    if(Array.isArray(f.recent)&&f.recent.slice(-3).indexOf(w)>=0) continue;
++    cand.push([n-(Number(s.dueCard)||0), Number(s.lastCard)||0, w]);
++  }
++  if(!cand.length) return null;
++  cand.sort(function(a,b){ return b[0]-a[0]||a[1]-b[1]; });
++  return cand[0][2];
++}
+ /* 还没认下来的词里，已经到期（或该回来）的有多少 */
+@@ -525,18 +545,22 @@
+ function ensureQueue(){
+-  const f=flow(); let guard=0, i=0;
++  const f=flow();
+   /* 错词堆到 8 个以上：这一轮先清债，一个新词都不放 */
+   const noNew=wrongBacklog()>=8;
+-  while(f.queue.length<10&&guard++<40){
+-    let w=null;
+-    /* 5 格里留 2 格给新词；欠债多时全给复习 */
+-    if(!noNew&&(i%5===2||i%5===3)) w=nextNew();
+-    if(!w) w=nextByCard();
+-    if(!w&&!noNew) w=nextNew();
+-    /* 真的没词了才提前抽「最接近到期」的，避免刚开始就重复 */
+-    if(!w&&f.queue.length===0) w=nextByCard(true);
+-    i++;
+-    if(!w) break;
+-    if(f.queue.indexOf(w)>=0) continue;
+-    f.queue.push(w);
++  const push=function(w){ if(!w) return; if(f.queue.indexOf(w)>=0) return; if(f.queue.length>=10) return; f.queue.push(w); };
++  /* 0) 追债位：没掌握的词每隔几张必回一次，保证「不掌握就一直出现」 */
++  push(nextMustReturn()); push(nextMustReturn());
++  /* 1) 先给「答过一次、等着复考」的词留 4 个位——它们差一次就掌握 */
++  for(let i=0;i<4&&f.queue.length<10;i++) push(nextByCard(false,'retest'));
++  /* 2) 再给错过的词 4 个位 */
++  for(let i=0;i<4&&f.queue.length<10;i++) push(nextByCard(false,'wrong'));
++  /* 3) 还有空位才给新词 */
++  if(!noNew){ for(let i=0;i<2&&f.queue.length<10;i++) push(nextNew()); }
++  /* 4) 都不够就随便补到期词，再不行上新词 */
++  let guard=0;
++  while(f.queue.length<10&&guard++<30){
++    let w=nextByCard(false,'any'); if(!w) w=nextNew();
++    if(!w) break; push(w);
+   }
++  /* 5) 真的没词了才提前抽「最接近到期」的，避免刚开始就重复 */
++  if(f.queue.length===0) push(nextByCard(true,'any'));
+ }
+@@ -748,2 +772,4 @@
+   if(s.rep>=2) return '已掌握 · 再过 '+left+' 张抽查';
++  const okN=Number(s.okN)||0;
++  if(okN>=1) return '认识 '+okN+'/2 · 差一次就掌握';
+   if((s.streak||0)>=1) return '再过 '+left+' 张';
