@@ -1,0 +1,83 @@
+--- a/src/part4_feed.js.html
++++ b/src/part4_feed.js.html
+@@ -45,6 +45,15 @@
+       }
+     });
+   }
++  /* 6.10.7：累计 2 次认识就掌握——历史连过 1 次的词直接给 1 次信用，下一次认识即拿下 */
++  if(!f.achMig){
++    f.achMig=1;
++    if(typeof f.day.master!=='number') f.day.master=0;
++    Object.keys(f.sched).forEach(function(w){
++      const s=f.sched[w]; if(!s) return;
++      if(typeof s.okN!=='number') s.okN=f.ms[w]?2:Math.min(1,Number(s.streak)||0);
++    });
++  }
+   /* 6.10.6：第一次认识 10 张后就回来——未掌握的卡全部收进 10 张内 */
+   if(!f.tenMig){
+     f.tenMig=1;
+@@ -641,6 +650,8 @@
+     /* 答「认识」：不按天，按「再过多少张」排队 */
+     s.u=0;
+     s.streak=(s.streak||0)+1;
++    /* 累计认识次数（答错不会扣掉）——掌握的门槛看这个 */
++    s.okN=(Number(s.okN)||0)+1;
+     let wait;
+     if(wasMS){
+       /* 已掌握的抽查：答对就把抽查间隔再拉长一点（速记：45 → 77 → 130 → 200 张封顶） */
+@@ -648,11 +659,11 @@
+       s.ok=2; s.lv=6; s.rep=Math.max(2,s.streak);
+       if(s.wn) s.wn=0;
+     }else{
+-      /* 认识两次就是掌握：第 1 次认识 → 10 张后再考，第 2 次仍认识 → 拿下 */
+-      const need=2;
+-      if(s.streak>=need){
+-        f.ms[w]=1; dropHold(w); s.ok=2; s.lv=6;
++      /* 累计 2 次「认识」就掌握，不用连续；答错不推倒重来 */
++      if(s.okN>=2){
++        f.ms[w]=1; dropHold(w); s.ok=2; s.lv=6; s.okN=2;
+         s.rep=Math.max(2,s.streak); wait=10;
++        if(!s.msN){ f.day.master=(Number(f.day.master)||0)+1; s.msN=1; }
+         if(s.wn) s.wn=0;
+       }else{
+         s.ok=1; s.lv=Math.min(6,Math.max(1,Number(s.lv)||1));
+@@ -668,6 +679,7 @@
+     /* 答「不认识」：2–4 张后立刻回来，错得越多回来得越快 */
+     if(wasMS) delete f.ms[w];
+     s.streak=0; s.ok=0; s.rep=0;
++    /* 答错不清掉已攒的认识次数：只要反复见到、答对两次，就一定能掌握 */
+     s.lapses=(Number(s.lapses)||0)+1;
+     s.ease=Math.max(1.35,(Number(s.ease)||2.4)-0.2);
+     /* 越记不住越贴身：第 1 次错 6 张后、第 2 次 5 张、第 3 次 4 张……一直缩到 2 张 */
+@@ -681,8 +693,9 @@
+     f.relearn=(f.relearn||[]).filter(function(x){ return !(x&&x.w===w); });
+   }else{
+     /* 直接上滑「已经掌握」：算 3 次连续认识，120 张后抽查 */
+-    f.ms[w]=1; s.ok=2; s.lv=6;
++    f.ms[w]=1; s.ok=2; s.lv=6; s.okN=2;
+     s.streak=Math.max(3,(Number(s.streak)||0)+1);
++    if(!s.msN){ f.day.master=(Number(f.day.master)||0)+1; s.msN=1; }
+     s.rep=s.streak; s.lastWait=25; s.dueCard=n+25;
+     s.u=0; s.wn=0;
+     f.relearn=(f.relearn||[]).filter(function(x){ return !(x&&x.w===w); });
+--- a/src/part5_app.js.html
++++ b/src/part5_app.js.html
+@@ -339,7 +339,8 @@
+   h+='<div class="topbar" style="padding-left:0;padding-right:0;padding-bottom:6px"><div class="brand"><div class="mark"></div><h1>我的</h1><b>DATA</b></div></div>';
+   const poolN=(typeof POOL!=='undefined'&&POOL&&POOL.list)?POOL.list.length:0;
+   const msPct=poolN?Math.round(b.ms/poolN*1000)/10:0;
+-  h+='<div class="mshero"><div class="n">'+b.ms+'</div><div class="t"><b>累计掌握</b><span>词库共 '+poolN+' 词，已拿下 '+msPct+'%</span></div></div>';
++  const dMs=Number((flow().day||{}).master)||0;
++  h+='<div class="mshero"><div class="n">'+b.ms+'</div><div class="t"><b>累计掌握</b><span>词库共 '+poolN+' 词，已拿下 '+msPct+'%'+(dMs?' · 今天 +'+dMs:'')+'</span></div></div>';
+   const run=FEED.session;
+   if(run&&run.n){
+     h+='<div class="c6card" style="border:1px solid rgba(229,176,106,.16);border-radius:16px;padding:12px 14px;margin-bottom:12px">'+
+@@ -393,7 +394,7 @@
+      '<button class="btn solid" data-act="exportmem" style="width:100%">导出记忆数据</button>'+
+      '</div>';
+   h+='<div style="color:#8d765b;font-size:10.5px;line-height:1.9;padding:0 4px">'+
+-     '推送规则（认识两次就掌握）：第 1 次答「认识」→ 再过 10 张考第二次，第二次还认识 → 直接算掌握，以后不再进刷词队列。答「不认识」第一次 6 张后回来，同一个词一直错就一路缩短：6 → 5 → 4 → 3 → 2 张，最后贴着你不放。掌握的词只在「复习」页出现。队列 10 格里 2 格给新词；答错又到期的词堆到 8 个以上，就停新词先清债。'+
++     '推送规则（累计两次就掌握）：答「认识」一次 → 10 张后再考；再认一次 → 直接算掌握，不看是否连续。答「不认识」不会扣掉你已经攒下的「认识」次数，下一次答对就补回来。错词的间隔一次比一次短：6 → 5 → 4 → 3 → 2 张。掌握的词只在「复习」页出现；错词堆到 8 个就停新词先清债。'+
+      '</div>';
+   h+='</div>';
+   screen().innerHTML=h;
