@@ -1,4 +1,4 @@
-# publish-v12 · 6.10.2 · runner 构建（patch 已并入源码）
+# publish-v13 · 6.10.3 · 卡号制（每张卡排队，不按天）
 name: publish-wordflow
 
 on:
@@ -21,22 +21,23 @@ jobs:
 
       - name: Prepare sources
         run: |
-          if [ -f wordflow-6.10.2.diff ]; then
-            git apply --whitespace=nowarn wordflow-6.10.2.diff || echo "patch already applied"
+          if [ -f wordflow-6.10.3.diff ]; then
+            git apply --whitespace=nowarn wordflow-6.10.3.diff || echo "patch already applied"
           fi
-          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="74"/; s/android:versionName="[^"]*"/android:versionName="6.10.2"/' apk/AndroidManifest.xml
+          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="75"/; s/android:versionName="[^"]*"/android:versionName="6.10.3"/' apk/AndroidManifest.xml
+          sed -i 's/VERSION_CODE:-[0-9]*/VERSION_CODE:-75/; s/VERSION_NAME:-6.10.[0-9]*/VERSION_NAME:-6.10.3/' apk/build_apk.sh
           cat > fix.py <<'PY'
           s=open('README.md',encoding='utf-8').read()
-          s=s.replace('wordflow-6.10.1.apk','wordflow-6.10.2.apk')
-          s=s.replace('versionCode 73 / 6.10.1','versionCode 74 / 6.10.2')
-          s=s.replace('`73` / `6.10.1`','`74` / `6.10.2`')
-          s=s.replace('VERSION_NAME=6.10.1','VERSION_NAME=6.10.2')
+          s=s.replace('wordflow-6.10.2.apk','wordflow-6.10.3.apk')
+          s=s.replace('versionCode 74 / 6.10.2','versionCode 75 / 6.10.3')
+          s=s.replace('`74` / `6.10.2`','`75` / `6.10.3`')
+          s=s.replace('VERSION_NAME=6.10.2','VERSION_NAME=6.10.3')
           open('README.md','w',encoding='utf-8').write(s)
           PY
           python3 fix.py
           grep -n 'android:versionCode' apk/AndroidManifest.xml
           grep -n 'VERSION_CODE=' apk/build_apk.sh | head -1
-          grep -c 'nextWeak' src/part4_feed.js.html
+          grep -c 'nextByCard' src/part4_feed.js.html
 
       - name: Build html
         run: |
@@ -69,8 +70,8 @@ jobs:
           export BUILD_TOOLS="$ANDROID_SDK/build-tools/34.0.0"
           export ANDROID_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
           export JAVAC="$(command -v javac)"
-          export VERSION_CODE=74
-          export VERSION_NAME=6.10.2
+          export VERSION_CODE=75
+          export VERSION_NAME=6.10.3
           bash apk/build_apk.sh
           ls -l "apk/词流.apk"
           "$BUILD_TOOLS/aapt" dump badging "apk/词流.apk" | head -2
@@ -79,19 +80,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp "apk/词流.apk" wordflow-6.10.2.apk
-          if gh release view v6.10.2 >/dev/null 2>&1; then
-            gh release upload v6.10.2 wordflow-6.10.2.apk --clobber
+          cp "apk/词流.apk" wordflow-6.10.3.apk
+          if gh release view v6.10.3 >/dev/null 2>&1; then
+            gh release upload v6.10.3 wordflow-6.10.3.apk --clobber
           else
-            gh release create v6.10.2 wordflow-6.10.2.apk --title "词流 6.10.2" --notes "推送改成按遗忘曲线走：第一次答认识隔 1 天再见，第二次仍认识才算掌握、排 3 天，之后 7 天，再按每张卡自己的难度系数把间隔往上乘（约 18 → 48 → 120 天，最长 1 年）。答不认识掉档、间隔缩短、10 分钟后回炉。每天新词上限 14 个，其余名额优先给答错过又快到期的词。我的页新增「导出记忆数据」，把逐次作答的时间、间隔、结果导出成 JSON。"
+            gh release create v6.10.3 wordflow-6.10.3.apk --title "词流 6.10.3" --notes "推送改成卡号制：答「认识」不按天，只把这张卡排到「再过 20 / 30 张」的队尾；连续 3 次认识才算掌握，错过的词门槛加高到 4 / 5 次。答「不认识」4 张内就回来。每次作答都记下「距上次多少张」，用来调参数。"
           fi
 
       - name: Sync tree
         run: |
-          rm -f wordflow-*.apk wordflow-6.10.2.diff fix.py
+          rm -f wordflow-*.apk wordflow-6.10.3.diff fix.py
           git config user.name "wordflow-bot"
           git config user.email "wordflow-bot@users.noreply.github.com"
           git add -A
           git status --short
-          git commit -m "chore: sync 6.10.2 (runner build) [skip ci]" || echo "nothing to commit"
+          git commit -m "chore: sync 6.10.3 (card-based schedule) [skip ci]" || echo "nothing to commit"
           git push
