@@ -387,8 +387,13 @@ function renderMe(){
      }).join('')+'</div>'+
      '<div style="color:#8d765b;font-size:10px;margin-top:8px">有颜色的格子 = 那天刷过词</div>'+
      '</div>';
+  h+='<div class="c6card" style="border:1px solid rgba(229,176,106,.16);border-radius:16px;padding:14px;margin-bottom:12px">'+
+     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:12.5px;color:#e8d3b0">记忆诊断</b><span style="font-size:9.5px;color:#8d765b">导出 JSON 发我</span></div>'+
+     '<div style="color:#8d765b;font-size:10px;line-height:1.7;margin-bottom:10px">导出我每次作答的时间、间隔和结果。我看完就能判断你在哪些词、隔多久开始忘。</div>'+
+     '<button class="btn solid" data-act="exportmem" style="width:100%">导出记忆数据</button>'+
+     '</div>';
   h+='<div style="color:#8d765b;font-size:10.5px;line-height:1.9;padding:0 4px">'+
-     '掌握标准：第一次答「认识」后不会立刻掌握，先记 1 次，隔 50 张再出现；第二次仍答「认识」才算掌握，7 天后复习。之后每次答「认识」依次排到 30 天、60 天、120 天、240 天，逐次翻倍。中途答「不认识」会清零重来，退回 0 级，10 分钟后再出现，并在本次刷词里 5 张后重来。'+
+     '推送规则：第一次答「认识」→ 明天再见；第二次仍认识才算掌握，排 3 天；之后 7 天，再按这张卡的难度系数 × 上次间隔往后推（大约 17 天 → 42 天 → 100 天，最长 1 年）。每次答「不认识」难度上调、间隔缩短，10 分钟后回炉，当天还会再碰一次。每天新词上限 '+(Number(flow().newCap)||14)+' 个，其余名额优先给答错过、又快到期的词。'+
      '</div>';
   h+='</div>';
   screen().innerHTML=h;
@@ -436,6 +441,9 @@ document.addEventListener('click',function(ev){
   switch(act){
     case 'review': toggleReview(); break;
     case 'add': showAdd(); break;
+    case 'exportmem': showExportMem(); break;
+    case 'copyexp': copyExport(); break;
+    case 'dlexp': saveExportFile(); break;
     case 'no': choose(-1); break;
     case 'yes': choose(1); break;
     case 'master': choose(2); break;
