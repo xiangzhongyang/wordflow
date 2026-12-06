@@ -1,4 +1,4 @@
-# publish-v7 · 6.10.2
+# publish-v9 · 6.10.2 · 由 runner 自己构建 HTML 与 APK
 name: publish-wordflow
 
 on:
@@ -19,30 +19,57 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch
+      - name: Apply patch
         run: |
-          fetch() {
-            curl -4 -fsSL -k --http1.1 --tlsv1.2 --connect-timeout 15 --max-time 90 \
-              -A "Mozilla/5.0" -o "$2" "$1" \
-            || wget -4 -q --no-check-certificate --timeout=60 -O "$2" "$1" \
-            || echo "fetch failed: $1"
-          }
-          fetch "https://aka.doubaocdn.com/s/2oGIJCPhTH" html.tmp &
-          fetch "https://aka.doubaocdn.com/s/8puhyURula" apk.tmp &
-          fetch "https://aka.doubaocdn.com/s/oUmaHCsc2W" README.md &
-          fetch "https://aka.doubaocdn.com/s/6cRUtcNoAx" src.zip &
-          wait
-          ls -l html.tmp apk.tmp README.md src.zip
-          md5sum html.tmp apk.tmp
-          test -s html.tmp && test -s apk.tmp && test -s README.md && test -s src.zip || { echo "missing artifacts"; exit 1; }
-          unzip -q -o src.zip
-          ls src | head
+          git apply --whitespace=nowarn wordflow-6.10.2.diff
+          sed -i 's/versionCode="73"/versionCode="74"/; s/versionName="6.10.1"/versionName="6.10.2"/' apk/AndroidManifest.xml
+          sed -i 's/VERSION_CODE:-73/VERSION_CODE:-74/; s/VERSION_NAME:-6.10.1/VERSION_NAME:-6.10.2/' apk/build_apk.sh
+          cat > fix.py <<'PY'
+          s=open('README.md',encoding='utf-8').read()
+          s=s.replace('wordflow-6.10.1.apk','wordflow-6.10.2.apk')
+          s=s.replace('versionCode 73 / 6.10.1','versionCode 74 / 6.10.2')
+          s=s.replace('`73` / `6.10.1`','`74` / `6.10.2`')
+          s=s.replace('VERSION_NAME=6.10.1','VERSION_NAME=6.10.2')
+          open('README.md','w',encoding='utf-8').write(s)
+          PY
+          python3 fix.py
+          grep -n 'versionCode' apk/AndroidManifest.xml
+          grep -c 'nextWeak' src/part4_feed.js.html
+
+      - name: Build html
+        run: |
+          python3 src/build.py
+          ls -l "词流-刷词单词本.html"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build apk
+        run: |
+          set -e
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "build-tools;34.0.0" "platforms;android-34" > /dev/null
+          export ANDROID_SDK="$ANDROID_HOME"
+          export BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
+          export ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
+          export JAVAC="$(command -v javac)"
+          export VERSION_CODE=74
+          export VERSION_NAME=6.10.2
+          bash apk/build_apk.sh
+          ls -l "apk/词流.apk"
+          "$BUILD_TOOLS/aapt" dump badging "apk/词流.apk" | head -2
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp apk.tmp wordflow-6.10.2.apk
+          cp "apk/词流.apk" wordflow-6.10.2.apk
           if gh release view v6.10.2 >/dev/null 2>&1; then
             gh release upload v6.10.2 wordflow-6.10.2.apk --clobber
           else
@@ -51,11 +78,10 @@ jobs:
 
       - name: Sync tree
         run: |
-          mv html.tmp "词流-刷词单词本.html"
-          rm -rf .diag src.zip
-          rm -f wordflow-*.apk apk.tmp
+          rm -f wordflow-*.apk wordflow-6.10.2.diff fix.py
           git config user.name "wordflow-bot"
           git config user.email "wordflow-bot@users.noreply.github.com"
           git add -A
-          git commit -m "chore: sync 6.10.2 html + src + README [skip ci]" || echo "nothing to commit"
+          git status --short
+          git commit -m "chore: sync 6.10.2 (runner build) [skip ci]" || echo "nothing to commit"
           git push
