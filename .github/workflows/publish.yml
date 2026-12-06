@@ -1,4 +1,4 @@
-# publish-v19 · 6.10.7 · 累计两次就掌握
+# publish-v20 · 6.10.8 · 今日掌握（刷词顶部 + 我的页）
 name: publish-wordflow
 
 on:
@@ -22,10 +22,10 @@ jobs:
       - name: Prepare sources
         run: |
           set -e
-          if [ -f wordflow-6.10.7.diff ]; then git apply --whitespace=nowarn wordflow-6.10.7.diff; fi
-          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="79"/; s/android:versionName="[^"]*"/android:versionName="6.10.7"/' apk/AndroidManifest.xml
-          sed -i 's/VERSION_CODE:-[0-9]*/VERSION_CODE:-79/; s/VERSION_NAME:-6.10.[0-9]*/VERSION_NAME:-6.10.7/' apk/build_apk.sh
-          python3 -c "d=open('src/part4_feed.js.html',encoding='utf-8').read(); ok=d.count('f.achMig')>0 and d.count('s.okN>=2')>0; print('rules',ok); raise SystemExit(0 if ok else 1)"
+          if [ -f wordflow-6.10.8.diff ]; then git apply --whitespace=nowarn wordflow-6.10.8.diff; fi
+          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="80"/; s/android:versionName="[^"]*"/android:versionName="6.10.8"/' apk/AndroidManifest.xml
+          sed -i 's/VERSION_CODE:-[0-9]*/VERSION_CODE:-80/; s/VERSION_NAME:-6.10.[0-9]*/VERSION_NAME:-6.10.8/' apk/build_apk.sh
+          python3 -c "d=open('src/part4_feed.js.html',encoding='utf-8').read(); a=open('src/part1_head.html',encoding='utf-8').read(); ok=d.count('mdays')>0 and d.count('fh-day')>0 and a.count('.fh-day')>0; print('daystats',ok); raise SystemExit(0 if ok else 1)"
           grep -n 'android:versionCode' apk/AndroidManifest.xml
 
       - name: Build html
@@ -58,8 +58,8 @@ jobs:
           export BUILD_TOOLS="$ANDROID_SDK/build-tools/34.0.0"
           export ANDROID_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
           export JAVAC="$(command -v javac)"
-          export VERSION_CODE=79
-          export VERSION_NAME=6.10.7
+          export VERSION_CODE=80
+          export VERSION_NAME=6.10.8
           bash apk/build_apk.sh
           "$BUILD_TOOLS/aapt" dump badging "apk/词流.apk" | head -2
 
@@ -67,19 +67,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp "apk/词流.apk" wordflow-6.10.7.apk
-          if gh release view v6.10.7 >/dev/null 2>&1; then
-            gh release upload v6.10.7 wordflow-6.10.7.apk --clobber
+          cp "apk/词流.apk" wordflow-6.10.8.apk
+          if gh release view v6.10.8 >/dev/null 2>&1; then
+            gh release upload v6.10.8 wordflow-6.10.8.apk --clobber
           else
-            gh release create v6.10.7 wordflow-6.10.7.apk --title "词流 6.10.7" --notes "累计两次认识即掌握，不要求连续；答错不会扣掉已攒的认识次数。答错间隔 6 → 5 → 4 → 3 → 2 张。我的页新增「今天 +N」掌握计数。"
+            gh release create v6.10.8 wordflow-6.10.8.apk --title "词流 6.10.8" --notes "刷词页顶部新增「今日 +N」掌握进度，每掌握一个词实时 +1；我的页也常显今日掌握数，并按天保存不会被零点清掉。"
           fi
 
       - name: Sync tree
         run: |
-          rm -f wordflow-*.apk wordflow-6.10.7.diff
+          rm -f wordflow-*.apk wordflow-6.10.8.diff
           git config user.name "wordflow-bot"
           git config user.email "wordflow-bot@users.noreply.github.com"
           git add -A
           git status --short
-          git commit -m "chore: sync 6.10.7 cumulative mastery [skip ci]" || echo "nothing to commit"
+          git commit -m "chore: sync 6.10.8 today-mastered hud [skip ci]" || echo "nothing to commit"
           git push
