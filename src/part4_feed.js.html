@@ -45,6 +45,16 @@ function flow(){
       }
     });
   }
+  /* 6.10.4：速记模式——把之前留下的长间隔整体收紧，老词也按 6/12/25 的节奏走 */
+  if(!f.fastMig){
+    f.fastMig=1;
+    Object.keys(f.sched).forEach(function(w){
+      const s=f.sched[w]; if(!s) return;
+      if(Number(s.lastWait||0)>60) s.lastWait=25;
+      const cap=(Number(f.cardN)||0)+25;
+      if(Number(s.dueCard||0)>cap) s.dueCard=cap;
+    });
+  }
   /* 6.10.2：老数据的字段补齐 + 把「3650 天后」这种假 due 放出来，让它们重新进队 */
   if(!f.dueMig){
     f.dueMig=1;
@@ -597,20 +607,21 @@ function applyRate(w,v,opt){
     s.streak=(s.streak||0)+1;
     let wait;
     if(wasMS){
-      /* 已掌握的抽查：答对就把抽查间隔再拉长一点 */
-      wait=Math.min(400,Math.max(150,Math.round((Number(s.lastWait)||120)*1.6)));
+      /* 已掌握的抽查：答对就把抽查间隔再拉长一点（速记：45 → 77 → 130 → 200 张封顶） */
+      wait=Math.min(200,Math.max(45,Math.round((Number(s.lastWait)||25)*1.7)));
       s.ok=2; s.lv=6; s.rep=Math.max(2,s.streak);
       if(s.wn) s.wn=0;
     }else{
-      const need=3+Math.min(2,Math.floor((Number(s.lapses)||0)/2));
+      /* 速记：连续 3 次认下（错过的词 4 次、错很多的 5 次），间隔压到 6 → 12 张 */
+      const need=3+Math.min(2,Math.floor((Number(s.lapses)||0)/3));
       if(s.streak>=need){
         f.ms[w]=1; dropHold(w); s.ok=2; s.lv=6;
-        s.rep=Math.max(2,s.streak); wait=120;
+        s.rep=Math.max(2,s.streak); wait=25;
         if(s.wn) s.wn=0;
       }else if(s.streak<=1){
-        s.ok=1; s.lv=Math.max(1,Number(s.lv)||1); wait=20;
+        s.ok=1; s.lv=Math.max(1,Number(s.lv)||1); wait=6;
       }else{
-        s.ok=1; s.lv=Math.min(6,(Number(s.lv)||0)+1); wait=30;
+        s.ok=1; s.lv=Math.min(6,(Number(s.lv)||0)+1); wait=12;
       }
     }
     s.lastWait=wait;
@@ -624,7 +635,7 @@ function applyRate(w,v,opt){
     s.streak=0; s.ok=0; s.rep=0;
     s.lapses=(Number(s.lapses)||0)+1;
     s.ease=Math.max(1.35,(Number(s.ease)||2.4)-0.2);
-    const wait=(Number(s.lapses)>=3)?2:4;
+    const wait=(Number(s.lapses)>=2)?1:2;
     s.lastWait=wait;
     s.dueCard=n+wait;
     s.lv=(opt&&opt.msDrop)?Math.min(6,opt.msDrop):0;
@@ -636,7 +647,7 @@ function applyRate(w,v,opt){
     /* 直接上滑「已经掌握」：算 3 次连续认识，120 张后抽查 */
     f.ms[w]=1; s.ok=2; s.lv=6;
     s.streak=Math.max(3,(Number(s.streak)||0)+1);
-    s.rep=s.streak; s.lastWait=120; s.dueCard=n+120;
+    s.rep=s.streak; s.lastWait=25; s.dueCard=n+25;
     s.u=0; s.wn=0;
     f.relearn=(f.relearn||[]).filter(function(x){ return !(x&&x.w===w); });
     dropHold(w);
