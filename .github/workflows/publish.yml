@@ -1,4 +1,4 @@
-# publish-v10 · 6.10.2 · 由 runner 自己构建 HTML 与 APK
+# publish-v11 · 6.10.2 · 由 runner 自己构建 HTML 与 APK
 name: publish-wordflow
 
 on:
@@ -22,8 +22,7 @@ jobs:
       - name: Apply patch
         run: |
           git apply --whitespace=nowarn wordflow-6.10.2.diff
-          sed -i 's/versionCode="73"/versionCode="74"/; s/versionName="6.10.1"/versionName="6.10.2"/' apk/AndroidManifest.xml
-          sed -i 's/VERSION_CODE:-73/VERSION_CODE:-74/; s/VERSION_NAME:-6.10.1/VERSION_NAME:-6.10.2/' apk/build_apk.sh
+          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="74"/; s/android:versionName="[^"]*"/android:versionName="6.10.2"/' apk/AndroidManifest.xml
           cat > fix.py <<'PY'
           s=open('README.md',encoding='utf-8').read()
           s=s.replace('wordflow-6.10.1.apk','wordflow-6.10.2.apk')
@@ -33,7 +32,8 @@ jobs:
           open('README.md','w',encoding='utf-8').write(s)
           PY
           python3 fix.py
-          grep -n 'versionCode' apk/AndroidManifest.xml
+          grep -n 'android:versionCode' apk/AndroidManifest.xml
+          grep -n 'VERSION_CODE=' apk/build_apk.sh | head -1
           grep -c 'nextWeak' src/part4_feed.js.html
 
       - name: Build html
