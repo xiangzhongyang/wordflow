@@ -1,4 +1,4 @@
-# publish-v26 · 6.11.10 · 债清空后继续给词
+# publish-v27 - version comes from AndroidManifest, patch is always wordflow-latest.diff
 name: publish-wordflow
 
 on:
@@ -22,11 +22,15 @@ jobs:
       - name: Prepare sources
         run: |
           set -e
-          if [ -f wordflow-6.11.10.diff ]; then git apply --whitespace=nowarn wordflow-6.11.10.diff; fi
-          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="92"/; s/android:versionName="[^"]*"/android:versionName="6.11.10"/' apk/AndroidManifest.xml
-          sed -i 's/VERSION_CODE:-[0-9]*/VERSION_CODE:-92/; s/VERSION_NAME:-[0-9.]*/VERSION_NAME:-6.11.10/' apk/build_apk.sh
+          if [ -f wordflow-latest.diff ]; then git apply --whitespace=nowarn wordflow-latest.diff; fi
+          CODE=$(sed -n 's/.*android:versionCode="\([0-9]*\)".*/\1/p' apk/AndroidManifest.xml | head -1)
+          NAME=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' apk/AndroidManifest.xml | head -1)
+          test -n "$CODE"
+          test -n "$NAME"
+          echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$NAME" >> "$GITHUB_ENV"
           python3 -c "d=open('src/part4_feed.js.html',encoding='utf-8').read(); ok=d.count('data-act=\"master\"')==0 and d.count('data-act=\"yes\"')>0; print('no-master-btn',ok); raise SystemExit(0 if ok else 1)"
-          grep -n 'android:versionCode' apk/AndroidManifest.xml
+          echo "target $CODE / $NAME"
 
       - name: Build html
         run: |
@@ -57,28 +61,32 @@ jobs:
           export BUILD_TOOLS="$ANDROID_SDK/build-tools/34.0.0"
           export ANDROID_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
           export JAVAC="$(command -v javac)"
-          export VERSION_CODE=92
-          export VERSION_NAME=6.11.10
           bash apk/build_apk.sh
-          "$BUILD_TOOLS/aapt" dump badging "apk/词流.apk" | head -2
+          "$BUILD_TOOLS/aapt" dump badging apk/*.apk | head -2
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp "apk/词流.apk" wordflow-6.11.10.apk
-          if gh release view v6.11.10 >/dev/null 2>&1; then
-            gh release upload v6.11.10 wordflow-6.11.10.apk --clobber
+          set -e
+          APK="wordflow-$VERSION_NAME.apk"
+          TAG="v$VERSION_NAME"
+          cp apk/*.apk "$APK"
+          NOTES="wordflow $VERSION_NAME"
+          if [ -f release-notes.md ]; then NOTES="$(cat release-notes.md)"; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
           else
-            gh release create v6.11.10 wordflow-6.11.10.apk --title "词流 6.11.10" --notes "债清空后不再空白：没掌握的词清零后，即使当天新词配额用满，也会继续给没见过的词（上限 240/天）并提示一次；刷词页加了最后保险，绝不会再连着出同一张卡。"
+            gh release create "$TAG" "$APK" --title "$TAG" --notes "$NOTES"
           fi
 
       - name: Sync tree
         run: |
-          rm -f wordflow-*.apk wordflow-6.11.10.diff
+          set -e
+          rm -f wordflow-*.apk wordflow-latest.diff release-notes.md
           git config user.name "wordflow-bot"
           git config user.email "wordflow-bot@users.noreply.github.com"
           git add -A
           git status --short
-          git commit -m "chore: sync 6.11.10 bk-zh3 [skip ci]" || echo "nothing to commit"
+          git commit -m "chore: sync $VERSION_NAME [skip ci]" || echo "nothing to commit"
           git push
