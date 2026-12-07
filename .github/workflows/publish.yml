@@ -1,4 +1,4 @@
-# publish-v26 · 6.11.9 · 修正单词本提示里的错字
+# publish-v26 · 6.11.10 · 债清空后继续给词
 name: publish-wordflow
 
 on:
@@ -22,11 +22,9 @@ jobs:
       - name: Prepare sources
         run: |
           set -e
-          if [ -f wordflow-6.11.9.diff ]; then git apply --whitespace=nowarn wordflow-6.11.9.diff; fi
-          sed -i 's/单語本/单词本/g' src/part5_app.js.html
-          grep -c '单語本' src/part5_app.js.html || true
-          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="91"/; s/android:versionName="[^"]*"/android:versionName="6.11.9"/' apk/AndroidManifest.xml
-          sed -i 's/VERSION_CODE:-[0-9]*/VERSION_CODE:-91/; s/VERSION_NAME:-[0-9.]*/VERSION_NAME:-6.11.9/' apk/build_apk.sh
+          if [ -f wordflow-6.11.10.diff ]; then git apply --whitespace=nowarn wordflow-6.11.10.diff; fi
+          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="92"/; s/android:versionName="[^"]*"/android:versionName="6.11.10"/' apk/AndroidManifest.xml
+          sed -i 's/VERSION_CODE:-[0-9]*/VERSION_CODE:-92/; s/VERSION_NAME:-[0-9.]*/VERSION_NAME:-6.11.10/' apk/build_apk.sh
           python3 -c "d=open('src/part4_feed.js.html',encoding='utf-8').read(); ok=d.count('data-act=\"master\"')==0 and d.count('data-act=\"yes\"')>0; print('no-master-btn',ok); raise SystemExit(0 if ok else 1)"
           grep -n 'android:versionCode' apk/AndroidManifest.xml
 
@@ -59,8 +57,8 @@ jobs:
           export BUILD_TOOLS="$ANDROID_SDK/build-tools/34.0.0"
           export ANDROID_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
           export JAVAC="$(command -v javac)"
-          export VERSION_CODE=91
-          export VERSION_NAME=6.11.9
+          export VERSION_CODE=92
+          export VERSION_NAME=6.11.10
           bash apk/build_apk.sh
           "$BUILD_TOOLS/aapt" dump badging "apk/词流.apk" | head -2
 
@@ -68,19 +66,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp "apk/词流.apk" wordflow-6.11.9.apk
-          if gh release view v6.11.9 >/dev/null 2>&1; then
-            gh release upload v6.11.9 wordflow-6.11.9.apk --clobber
+          cp "apk/词流.apk" wordflow-6.11.10.apk
+          if gh release view v6.11.10 >/dev/null 2>&1; then
+            gh release upload v6.11.10 wordflow-6.11.10.apk --clobber
           else
-            gh release create v6.11.9 wordflow-6.11.9.apk --title "词流 6.11.9" --notes "修掉单词本中文搜索提示里的一个错字（「单語本」→「单词本」），功能不变。"
+            gh release create v6.11.10 wordflow-6.11.10.apk --title "词流 6.11.10" --notes "债清空后不再空白：没掌握的词清零后，即使当天新词配额用满，也会继续给没见过的词（上限 240/天）并提示一次；刷词页加了最后保险，绝不会再连着出同一张卡。"
           fi
 
       - name: Sync tree
         run: |
-          rm -f wordflow-*.apk wordflow-6.11.9.diff
+          rm -f wordflow-*.apk wordflow-6.11.10.diff
           git config user.name "wordflow-bot"
           git config user.email "wordflow-bot@users.noreply.github.com"
           git add -A
           git status --short
-          git commit -m "chore: sync 6.11.9 bk-zh2 [skip ci]" || echo "nothing to commit"
+          git commit -m "chore: sync 6.11.10 bk-zh3 [skip ci]" || echo "nothing to commit"
           git push
