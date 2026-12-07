@@ -1,4 +1,4 @@
-# publish-v23 · 6.11.1 · 答过「认识」的词必回
+# publish-v24 · 6.11.2 · 答错的词贴身回
 name: publish-wordflow
 
 on:
@@ -22,9 +22,9 @@ jobs:
       - name: Prepare sources
         run: |
           set -e
-          if [ -f wordflow-6.11.1.diff ]; then git apply --whitespace=nowarn wordflow-6.11.1.diff; fi
-          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="83"/; s/android:versionName="[^"]*"/android:versionName="6.11.1"/' apk/AndroidManifest.xml
-          sed -i 's/VERSION_CODE:-[0-9]*/VERSION_CODE:-83/; s/VERSION_NAME:-[0-9.]*/VERSION_NAME:-6.11.1/' apk/build_apk.sh
+          if [ -f wordflow-6.11.2.diff ]; then git apply --whitespace=nowarn wordflow-6.11.2.diff; fi
+          sed -i 's/android:versionCode="[0-9]*"/android:versionCode="84"/; s/android:versionName="[^"]*"/android:versionName="6.11.2"/' apk/AndroidManifest.xml
+          sed -i 's/VERSION_CODE:-[0-9]*/VERSION_CODE:-84/; s/VERSION_NAME:-[0-9.]*/VERSION_NAME:-6.11.2/' apk/build_apk.sh
           python3 -c "d=open('src/part4_feed.js.html',encoding='utf-8').read(); ok=d.count('data-act=\"master\"')==0 and d.count('data-act=\"yes\"')>0; print('no-master-btn',ok); raise SystemExit(0 if ok else 1)"
           grep -n 'android:versionCode' apk/AndroidManifest.xml
 
@@ -57,8 +57,8 @@ jobs:
           export BUILD_TOOLS="$ANDROID_SDK/build-tools/34.0.0"
           export ANDROID_JAR="$ANDROID_SDK/platforms/android-34/android.jar"
           export JAVAC="$(command -v javac)"
-          export VERSION_CODE=83
-          export VERSION_NAME=6.11.1
+          export VERSION_CODE=84
+          export VERSION_NAME=6.11.2
           bash apk/build_apk.sh
           "$BUILD_TOOLS/aapt" dump badging "apk/词流.apk" | head -2
 
@@ -66,19 +66,19 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp "apk/词流.apk" wordflow-6.11.1.apk
-          if gh release view v6.11.1 >/dev/null 2>&1; then
-            gh release upload v6.11.1 wordflow-6.11.1.apk --clobber
+          cp "apk/词流.apk" wordflow-6.11.2.apk
+          if gh release view v6.11.2 >/dev/null 2>&1; then
+            gh release upload v6.11.2 wordflow-6.11.2.apk --clobber
           else
-            gh release create v6.11.1 wordflow-6.11.1.apk --title "词流 6.11.1" --notes "答过「认识」的词进急返队列：最多约 20~30 张内一定再见到一次（实测 p90 26 张）；持有旧数据的，认识过一次的老词直接补进来先还；答错照样 6→5→4→3→2 张贴身回。"
+            gh release create v6.11.2 wordflow-6.11.2.apk --title "词流 6.11.2" --notes "答错不再沉底：答错后按 6→5→4→3→2 张的位置直接插回队列，越错越靠前；同一词错到第 3 次后固定 2 张后回来；错词位从 4 提到最多 7 个；答认识 8 张后必回。"
           fi
 
       - name: Sync tree
         run: |
-          rm -f wordflow-*.apk wordflow-6.11.1.diff
+          rm -f wordflow-*.apk wordflow-6.11.2.diff
           git config user.name "wordflow-bot"
           git config user.email "wordflow-bot@users.noreply.github.com"
           git add -A
           git status --short
-          git commit -m "chore: sync 6.11.1 retry-queue [skip ci]" || echo "nothing to commit"
+          git commit -m "chore: sync 6.11.2 near-queue [skip ci]" || echo "nothing to commit"
           git push
