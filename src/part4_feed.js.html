@@ -561,7 +561,7 @@ function wrongBacklog(){
 function ensureQueue(){
   const f=flow();
   /* 错词堆到 8 个以上：这一轮先清债，一个新词都不放 */
-  const noNew=wrongBacklog()>=8;
+  const noNew=!!f.clearMode || wrongBacklog()>=8;
   const push=function(w){ if(!w) return; if(f.queue.indexOf(w)>=0) return; if(f.queue.length>=10) return; f.queue.push(w); };
   /* 0) 急返位：刚答过「认识」的词，最多十来张内必须回来一次 */
   const rq=f.retryQ||(f.retryQ=[]);
@@ -582,11 +582,11 @@ function ensureQueue(){
   const wrongSlots=(wrongBacklog()>=20)?7:4;
   for(let i=0;i<wrongSlots&&f.queue.length<10;i++) push(nextByCard(false,'wrong'));
   /* 3) 还有空位才给新词 */
-  if(!noNew){ for(let i=0;i<2&&f.queue.length<10;i++) push(nextNew()); }
+  if(!noNew){ for(let i=0;i<2&&f.queue.length<10;i++) push(nextNewCapped()); }
   /* 4) 都不够就随便补到期词，再不行上新词 */
   let guard=0;
   while(f.queue.length<10&&guard++<30){
-    let w=nextByCard(false,'any'); if(!w) w=nextNew();
+    let w=nextByCard(false,'any'); if(!w) w=nextNewCapped();
     if(!w) break; push(w);
   }
   /* 5) 真的没词了才提前抽「最接近到期」的，避免刚开始就重复 */
@@ -629,7 +629,12 @@ function nextCardWordRaw(){
   }
   while(FEED.chain&&FEED.chain.length){
     const c=FEED.chain.shift();
-    if(c&&(c.soft?antOK(c.w,{}):chainOK(c.w,{}))){ FEED.relTag=c.rel||''; FEED.prev=FEED.seed||''; FEED.chainCount=(FEED.chainCount||0)+1; return c.w; }
+    if(c&&(c.soft?antOK(c.w,{}):chainOK(c.w,{}))){
+      /* 词链只串「刷过的词」；没见过的词统一走每日新词上限，不能再偷偷塞进来 */
+      const cs=f.sched[String(c.w||'').toLowerCase()];
+      if(!cs||!cs.seen) continue;
+      FEED.relTag=c.rel||''; FEED.prev=FEED.seed||''; FEED.chainCount=(FEED.chainCount||0)+1; return c.w;
+    }
   }
   FEED.relTag='';
   const qw=takeOkq();
@@ -722,6 +727,9 @@ function queueInsert(w,pos){
   const f=flow();
   if(!Array.isArray(f.queue)) f.queue=[];
   if(f.ms[w]) return;
+  const st=f.sched[String(w||'').toLowerCase()];
+  if(!st||!st.seen) return;        /* 没见过的新词不许插队，统一走每日新词上限 */
+  if(f.queue.length>=20) return;
   const i=f.queue.indexOf(w); if(i>=0) f.queue.splice(i,1);
   const at=Math.min(f.queue.length,Math.max(0,Number(pos)||0));
   f.queue.splice(at,0,w);

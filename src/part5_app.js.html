@@ -388,6 +388,17 @@ function renderMe(){
      }).join('')+'</div>'+
      '<div style="color:#8d765b;font-size:10px;margin-top:8px">有颜色的格子 = 那天刷过词</div>'+
      '</div>';
+  const unLeft=Object.keys(f.sched).filter(function(w){ return f.sched[w]&&f.sched[w].seen&&!_f.ms[w]; }).length;
+  h+='<div class="c6card" style="border:1px solid rgba(229,176,106,.16);border-radius:16px;padding:14px;margin-bottom:12px">'+
+     '<div style="display:flex;justify-content:space-between;align-items:center">'+
+       '<b style="font-size:12.5px;color:#e8d3b0">清债模式</b>'+
+       '<button class="btn '+(_f.clearMode?'solid':'sub')+'" data-act="clearmode" style="padding:6px 12px;font-size:10.5px">'+(_f.clearMode?'已开 · 只还债':'关闭 · 还会出新词')+'</button>'+
+     '</div>'+
+     '<div style="color:#8d765b;font-size:10px;line-height:1.7;margin-top:6px">'+
+       (_f.clearMode?('开着：一个新词都不出，刷的每一张都在还剩下的 '+unLeft+' 个没掌握的词的债。'):
+        ('关着：队列里还会插新词。没掌握的词还有 '+unLeft+' 个，想快点清完就打开它。'))+
+     '</div>'+
+     '</div>';
   h+='<div class="c6card" style="border:1px solid rgba(229,176,106,.16);border-radius:16px;padding:14px;margin-bottom:12px">'+
      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:12.5px;color:#e8d3b0">记忆诊断</b><span style="font-size:9.5px;color:#8d765b">导出 JSON 发我</span></div>'+
      '<div style="color:#8d765b;font-size:10px;line-height:1.7;margin-bottom:10px">导出我每次作答的时间、间隔和结果。我看完就能判断你在哪些词、隔多久开始忘。</div>'+
@@ -442,6 +453,7 @@ document.addEventListener('click',function(ev){
   switch(act){
     case 'review': toggleReview(); break;
     case 'add': showAdd(); break;
+    case 'clearmode': { const ff=flow(); ff.clearMode=!ff.clearMode; save(true); renderMe(); toast(ff.clearMode?'清债模式已开 · 只出没掌握的词':'清债模式已关 · 会继续出新词'); break; }
     case 'exportmem': showExportMem(); break;
     case 'copyexp': copyExport(); break;
     case 'dlexp': saveExportFile(); break;
