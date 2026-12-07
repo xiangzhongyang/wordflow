@@ -1,0 +1,68 @@
+--- a/src/part4_feed.js.html
++++ b/src/part4_feed.js.html
+@@ -608,2 +608,25 @@
+ }
++function sameWord(a,b){
++  if(!a||!b) return false;
++  return String(a).toLowerCase()===String(b).toLowerCase();
++}
++/* 同一个词不要连着出现：把待取表里的重复副本全部摘掉 */
++function purgeWord(w){
++  if(!w) return;
++  const f=flow(), k=String(w||'').toLowerCase();
++  if(Array.isArray(f.queue)) f.queue=f.queue.filter(function(x){ return String(x||'').toLowerCase()!==k; });
++  if(Array.isArray(f.near)) f.near=f.near.filter(function(x){ return x&&String(x.w||'').toLowerCase()!==k; });
++  if(Array.isArray(f.retryQ)) f.retryQ=f.retryQ.filter(function(x){ return String(x||'').toLowerCase()!==k; });
++  if(Array.isArray(f.simq)) f.simq=f.simq.filter(function(x){ return String(x||'').toLowerCase()!==k; });
++  if(Array.isArray(FEED.chain)) FEED.chain=FEED.chain.filter(function(c){ return c&&String(c.w||'').toLowerCase()!==k; });
++}
++/* 同一个词不要连着出现两次：撞上了就把它挪到 2 张之后再回来，别直接丢掉 */
++function deferWord(w,at){
++  if(!w) return;
++  const f=flow(), k=String(w||'').toLowerCase();
++  if(Array.isArray(f.queue)) f.queue=f.queue.filter(function(x){ return String(x||'').toLowerCase()!==k; });
++  if(Array.isArray(FEED.chain)) FEED.chain=FEED.chain.filter(function(c){ return c&&String(c.w||'').toLowerCase()!==k; });
++  if(Array.isArray(f.simq)) f.simq=f.simq.filter(function(x){ return String(x||'').toLowerCase()!==k; });
++  nearSchedule(k,Number(at)||((Number(f.cardN)||0)+2));
++}
+ function nextCardWord(){
+@@ -611,19 +634,30 @@
+   const inRev=!!S.review;
+-  let w=nextCardWordRaw();
+-  /* 硬闸门：刷词页永远不出「已掌握」词（抽考已取消，只在复习页复习学过的词） */
+-  let g=0;
+-  while(w&&!inRev&&f.ms[String(w).toLowerCase()]&&g++<8){ w=nextCardWordRaw(); }
+-  if(w&&!inRev&&f.ms[String(w).toLowerCase()]){
+-    /* 兜底：把队列里的已掌握词滤掉，换一个没掌握的 */
++  const prev=FEED.lastServed||'';
++  let w=null, guard=0;
++  while(guard++<10){
++    w=nextCardWordRaw();
++    if(!w) break;
++    /* 刷词页永远不出「已掌握」词（抽考已取消，只在复习页复习学过的词） */
++    if(!inRev&&f.ms[String(w).toLowerCase()]) continue;
++    /* 不许和上一张一模一样 */
++    if(sameWord(w,prev)){ deferWord(String(w).toLowerCase(),(Number(f.cardN)||0)+2); continue; }
++    break;
++  }
++  const bad=!!(w&&((!inRev&&f.ms[String(w).toLowerCase()])||sameWord(w,prev)));
++  if(bad){
++    /* 兜底：换一个不同的没掌握词 */
++    purgeWord(prev);
+     f.queue=(f.queue||[]).filter(function(x){ return x&&!f.ms[String(x).toLowerCase()]; });
+     w=null;
+-    while(f.queue.length){ const x=f.queue.shift(); if(getEntry(x)&&!isNumWord(x)&&!f.ms[String(x).toLowerCase()]){ w=x; break; } }
++    while(f.queue.length){ const x=f.queue.shift(); if(getEntry(x)&&!isNumWord(x)&&!f.ms[String(x).toLowerCase()]&&!sameWord(x,prev)){ w=x; break; } }
+     if(!w){
+       ensureQueue();
++      purgeWord(prev);
+       f.queue=(f.queue||[]).filter(function(x){ return x&&!f.ms[String(x).toLowerCase()]; });
+-      if(f.queue.length) w=f.queue.shift();
++      while(f.queue.length){ const x=f.queue.shift(); if(!sameWord(x,prev)){ w=x; break; } }
+     }
++    if(prev) nearSchedule(prev,(Number(f.cardN)||0)+2);
+     if(w){ FEED.seed=w; FEED.chain=chainFor(w); }
+   }
+-  if(w) f.cardN=(Number(f.cardN)||0)+1;
++  if(w){ f.cardN=(Number(f.cardN)||0)+1; FEED.lastServed=w; }
+   return w;
