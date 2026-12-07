@@ -123,7 +123,7 @@ function renderBook(){
     if(open) h+='<div class="entry-wrap paper">'+entryHTML(e,{related:true,more:false})+'</div>';
   });
   if(extra.length){
-    h+='<div class="bkhint">单語本里没有，词典里按中文找到 '+extra.length+' 个 · 点开可看释义/加入单词本</div>';
+    h+='<div class="bkhint">单词本里没有，词典里按中文找到 '+extra.length+' 个 · 点开可看释义/加入单词本</div>';
     extra.forEach(function(w){
       const e=getEntry(w)||[w,'','','','',[],0,0];
       const open=(S.bkOpen===w);
