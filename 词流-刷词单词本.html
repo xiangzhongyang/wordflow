@@ -1177,6 +1177,7 @@ body.kb .sheet{bottom:var(--kb);max-height:calc(100dvh - var(--kb) - 10px)}
 /* 生词本 / 我的 */
 .bkpage{flex:1 1 auto;overflow-y:auto;padding:10px 14px calc(90px + env(safe-area-inset-bottom))}
 .bkpage::-webkit-scrollbar{display:none}
+.bkhint{margin:6px 0 8px;padding:9px 12px;border-radius:12px;font-size:11.5px;line-height:1.5;color:rgba(229,176,106,.86);background:rgba(229,176,106,.07);border:1px solid rgba(229,176,106,.16)}
 .bksearch{margin:2px 0 10px}
 .bksearch input{width:100%;box-sizing:border-box;padding:11px 14px;border-radius:14px;border:1px solid rgba(229,176,106,.28);background:rgba(255,255,255,.06);color:var(--ink);font-size:14px;font-family:inherit;outline:none;-webkit-appearance:none}
 .bkrow{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;border:1px solid rgba(229,176,106,.16);background:rgba(255,255,255,.035);margin-bottom:8px}
@@ -5662,6 +5663,58 @@ function goTab(t){
 }
 
 /* ---------- 生词本 ---------- */
+/* 中文反查：每个词的释义拼成一条纯中文串，缓存起来 */
+let ZH_TXT=null, ZH_TXT_ALL=null;
+function zhTextOf(w,all){
+  const cache=all?(ZH_TXT_ALL=ZH_TXT_ALL||new Map()):(ZH_TXT=ZH_TXT||new Map());
+  if(cache.has(w)) return cache.get(w);
+  const e=getEntry(w); let t='';
+  if(e){
+    const lines=parseTranslation(e[2]||'');
+    /* 默认只用第一条（主要词性/首要释义），避免「同形异义」把结果搅浑 */
+    const use=all?lines:lines.slice(0,1);
+    use.forEach(function(L){ t+=(L.senses.join('、'))+' '; });
+    if(!t) t=String(e[2]||'');
+  }
+  t=String(t).toLowerCase();
+  cache.set(w,t); return t;
+}
+function hasCJK(s){ return /[\u4e00-\u9fa5]/.test(String(s||'')); }
+function bkMatch(w,q,all){
+  if(!q) return true;
+  if(String(w).indexOf(q)>=0) return true;
+  return zhTextOf(w,all).indexOf(q)>=0;
+}
+/* 相关度：英文前缀最前，其次英文包含，再按中文释义里出现得越靠前越相关 */
+function bkScore(w,q,all){
+  if(!q) return 0;
+  const lw=String(w).toLowerCase();
+  if(lw===q) return 0;
+  if(lw.indexOf(q)===0) return 1;
+  if(lw.indexOf(q)>0) return 2;
+  const i=zhTextOf(w,all).indexOf(q);
+  if(i<0) return 999;
+  return 10+i/100;
+}
+/* 单词本里没有时，去整本词典按中文找 */
+function zhPoolMatches(q,limit){
+  const f=flow(), list=poolList();
+  const pick=function(all){
+    const out=[];
+    for(let i=0;i<list.length;i++){
+      const w=list[i];
+      if(isNumWord(w)) continue;
+      if(zhTextOf(w,all).indexOf(q)<0) continue;
+      if(f.ms[w]) continue;
+      out.push(w);
+    }
+    out.sort(function(a,b){ return bkScore(a,q,all)-bkScore(b,q,all); });
+    return out;
+  };
+  let out=pick(0);
+  if(!out.length) out=pick(1);
+  return out.slice(0,limit);
+}
 function bookWords(){
   const f=flow(), set=new Set();
   Object.keys(f.like).forEach(function(w){ set.add(w); });
@@ -5671,12 +5724,20 @@ function bookWords(){
   const arr=Array.from(set);
   const q=(S.bkQ||'').trim().toLowerCase();
   let out=arr.filter(function(w){ return !!getEntry(w); });
-  if(q) out=out.filter(function(w){ return w.indexOf(q)>=0; });
+  let all=0;
+  if(q){
+    out=out.filter(function(w){ return bkMatch(w,q,0); });
+    if(hasCJK(q)&&!out.length){ all=1; out=arr.filter(function(w){ return !!getEntry(w)&&bkMatch(w,q,1); }); }
+  }
+  if(q) out.sort(function(a,b){ return bkScore(a,q,all)-bkScore(b,q,all); });
   let filter=S.bkFilter||'all';
   if(filter!=='all'&&filter!=='ms'&&filter!=='no'){ filter='all'; S.bkFilter='all'; }
   if(filter==='ms') out=out.filter(function(w){ return !!f.ms[w]; });
   else if(filter==='no') out=out.filter(function(w){ return !f.ms[w]; });
-  out.sort(function(a,b){ return ((f.sched[b]||{}).last||0)-((f.sched[a]||{}).last||0); });
+  out.sort(function(a,b){
+    if(q){ const d=bkScore(a,q,all)-bkScore(b,q,all); if(d) return d; }
+    return ((f.sched[b]||{}).last||0)-((f.sched[a]||{}).last||0);
+  });
   return out;
 }
 function renderBook(){
@@ -5688,11 +5749,15 @@ function renderBook(){
   const chips=[['all','全部'],['ms','已掌握'],['no','没掌握']];
   let h='<div class="bkpage">';
   h+='<div class="topbar" style="padding-left:0;padding-right:0;padding-bottom:6px"><div class="brand"><div class="mark"></div><h1>单词本</h1><b>'+all.length+' WORDS</b></div></div>';
-  h+='<div class="bksearch"><input id="bkQ" type="search" placeholder="在单词本里搜" value="'+esc(S.bkQ||'')+'" autocomplete="off"></div>';
+  h+='<div class="bksearch"><input id="bkQ" type="search" placeholder="搜英文，或输中文反查（如：放弃）" value="'+esc(S.bkQ||'')+'" autocomplete="off"></div>';
   h+='<div class="chips">'+chips.map(function(x){
       return '<div class="chip'+((S.bkFilter||'all')===x[0]?' on':'')+'" data-act="bkseg" data-f="'+x[0]+'">'+x[1]+'</div>';
     }).join('')+'</div>';
-  if(!show.length) h+='<div class="empty">这里还没有词。<br>刷词后，认识和不认识的词都会进来。</div>';
+  const q=(S.bkQ||'').trim().toLowerCase();
+  const extra=(q&&hasCJK(q)&&!all.length)?zhPoolMatches(q,40):[];
+  if(!show.length&&!extra.length){
+    h+='<div class="empty">'+(q?('没有搜到「'+esc(S.bkQ||'')+'」。<br>试试只输一两个字，比如「放弃」「增加」。'):('这里还没有词。<br>刷词后，认识和不认识的词都会进来。'))+'</div>';
+  }
   show.forEach(function(w){
     const e=getEntry(w)||[w,'','','','',[],0,0];
     const s=flow().sched[w]||{};
@@ -5701,6 +5766,15 @@ function renderBook(){
     h+='<div class="bkrow'+(open?' open':'')+'" data-book="'+esc(w)+'"><div class="w">'+esc(w)+'</div><div class="m">'+esc(briefText(e))+'</div>'+(isMS(w)?'':'<div class="s">'+tag+'</div>')+(isMS(w)?'<button class="bkunms" data-act="unms" data-w="'+esc(w)+'">取消掌握</button>':'')+'<div class="go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div></div>';
     if(open) h+='<div class="entry-wrap paper">'+entryHTML(e,{related:true,more:false})+'</div>';
   });
+  if(extra.length){
+    h+='<div class="bkhint">单語本里没有，词典里按中文找到 '+extra.length+' 个 · 点开可看释义/加入单词本</div>';
+    extra.forEach(function(w){
+      const e=getEntry(w)||[w,'','','','',[],0,0];
+      const open=(S.bkOpen===w);
+      h+='<div class="bkrow'+(open?' open':'')+'" data-book="'+esc(w)+'"><div class="w">'+esc(w)+'</div><div class="m">'+esc(briefText(e))+'</div><div class="s">词典</div><div class="go"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></div></div>';
+      if(open) h+='<div class="entry-wrap paper">'+entryHTML(e,{related:true,more:false})+'</div>';
+    });
+  }
   if(all.length>show.length) h+='<button class="btn sub" style="width:100%;margin-top:4px" data-act="bkmore">再看 100 个（还有 '+(all.length-show.length)+'）</button>';
   h+='<button class="btn solid" style="width:100%;margin-top:12px;padding:13px 0" data-act="add">＋ 加一个我不会的词</button>';
   h+='</div>';
