@@ -17,8 +17,8 @@ AJ="${ANDROID_JAR:-$SDK/platforms/android-34/android.jar}"
 JAVAC="${JAVAC:-$(command -v javac || true)}"
 [ -x "$JAVAC" ] || { echo "找不到 javac（装 JDK，或用 JAVAC 指定）" >&2; exit 1; }
 
-VERSION_CODE="${VERSION_CODE:-88}"
-VERSION_NAME="${VERSION_NAME:-6.11.6}"
+VERSION_CODE="${VERSION_CODE:-89}"
+VERSION_NAME="${VERSION_NAME:-6.11.7}"
 KS="${KEYSTORE:-debug.keystore}"
 OUT="${OUT_APK:-词流.apk}"
 ROOT="$(pwd)/.."

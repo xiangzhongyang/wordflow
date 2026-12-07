@@ -1544,10 +1544,24 @@ function mountCard(){
   document.body.classList.remove('reading');
   updateBar();
 }
+/* 金卡只能是「刷过的词」：清债模式下不许拿没见过的词充金卡，每日新词上限也照旧管 */
+function goldOK(w){
+  const f=flow(), k=String(w||'').toLowerCase(), s=f.sched[k];
+  if(!s||!s.seen){
+    if(f.clearMode) return false;
+    const cap=Number(f.newCap)||14;
+    if((Number(f.day&&f.day.new)||0)>=cap) return false;
+  }
+  return true;
+}
 function nextCard(){
   ensureQueue();
   FEED.chainCount=0;
-  const f=flow(), req=takeRequeue();
+  const f=flow();
+  const prev=FEED.lastServed||FEED.cur||'';
+  let req=takeRequeue();
+  /* 回炉队列也可能是已掌握词 / 刚看过的那张，直接丢掉 */
+  if(req&&(isMS(req)||sameWord(req,prev))) req=null;
   let w=null;
   if(req){ w=req; FEED.fromOkq=false; }
   else w=nextCardWord();
@@ -1557,11 +1571,15 @@ function nextCard(){
   if(req){ FEED.chain=[]; FEED.seed=req; FEED.gold=false; FEED.chainCount=0; }
   else if(!FEED.fromOkq && f.showN%10===0){
     const gw=goldWord();
-    if(gw){ w=gw; FEED.chain=[]; FEED.relTag='金卡 · 低频考点'; FEED.seed=gw; FEED.gold=true; }
+    if(gw&&!isMS(gw)&&!sameWord(gw,prev)&&goldOK(gw)){
+      deferWord(String(gw).toLowerCase(),(Number(f.cardN)||0)+2);
+      w=gw; FEED.chain=[]; FEED.relTag='金卡 · 低频考点'; FEED.seed=gw; FEED.gold=true;
+    }
   }
   FEED.isReturn=!!req;
   FEED.secondTry=!req&&!!FEED.fromOkq;
   FEED.cur=w; FEED.revealed=false; FEED.noMarked=''; FEED.busy=false; FEED.pending=0; FEED.mastered=null;
+  FEED.lastServed=w;
   FEED.hist.push(w);
   if(FEED.hist.length>20) FEED.hist.shift();
   if(req) FEED.relTag='刚错过 · 再确认';
