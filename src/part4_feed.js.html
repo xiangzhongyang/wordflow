@@ -607,8 +607,25 @@ function seedOK(w){
   return poolSet().has(String(w||'').toLowerCase())||!!f.added[w]||!!f.like[w];
 }
 function nextCardWord(){
-  const w=nextCardWordRaw();
-  if(w){ const f=flow(); f.cardN=(Number(f.cardN)||0)+1; }
+  const f=flow();
+  const inRev=!!S.review;
+  let w=nextCardWordRaw();
+  /* 硬闸门：刷词页永远不出「已掌握」词（抽考已取消，只在复习页复习学过的词） */
+  let g=0;
+  while(w&&!inRev&&f.ms[String(w).toLowerCase()]&&g++<8){ w=nextCardWordRaw(); }
+  if(w&&!inRev&&f.ms[String(w).toLowerCase()]){
+    /* 兜底：把队列里的已掌握词滤掉，换一个没掌握的 */
+    f.queue=(f.queue||[]).filter(function(x){ return x&&!f.ms[String(x).toLowerCase()]; });
+    w=null;
+    while(f.queue.length){ const x=f.queue.shift(); if(getEntry(x)&&!isNumWord(x)&&!f.ms[String(x).toLowerCase()]){ w=x; break; } }
+    if(!w){
+      ensureQueue();
+      f.queue=(f.queue||[]).filter(function(x){ return x&&!f.ms[String(x).toLowerCase()]; });
+      if(f.queue.length) w=f.queue.shift();
+    }
+    if(w){ FEED.seed=w; FEED.chain=chainFor(w); }
+  }
+  if(w) f.cardN=(Number(f.cardN)||0)+1;
   return w;
 }
 function nextCardWordRaw(){
@@ -639,19 +656,19 @@ function nextCardWordRaw(){
   FEED.relTag='';
   const qw=takeOkq();
   if(qw){ FEED.seed=qw; FEED.chain=[]; FEED.fromOkq=true; return qw; }
-  if(f.addq.length){ const w=f.addq.shift(); if(getEntry(w)&&!isNumWord(w)){ FEED.seed=w; FEED.chain=chainFor(w); return w; } }
+  if(f.addq.length){ const w=f.addq.shift(); if(getEntry(w)&&!isNumWord(w)&&!f.ms[w]){ FEED.seed=w; FEED.chain=chainFor(w); return w; } }
   for(let i=0;i<f.relearn.length;i++){
     const r=f.relearn[i];
     if(r.until){
       if(Date.now()<r.until) continue;
       const w=r.w; f.relearn.splice(i,1);
-      if(getEntry(w)&&!isNumWord(w)){ FEED.seed=w; FEED.chain=chainFor(w); return w; }
+      if(getEntry(w)&&!isNumWord(w)&&!f.ms[w]){ FEED.seed=w; FEED.chain=chainFor(w); return w; }
       continue;
     }
     r.n--;
     if(r.n<=0){
       const w=r.w; f.relearn.splice(i,1);
-      if(getEntry(w)&&!isNumWord(w)){ FEED.seed=w; FEED.chain=chainFor(w); return w; }
+      if(getEntry(w)&&!isNumWord(w)&&!f.ms[w]){ FEED.seed=w; FEED.chain=chainFor(w); return w; }
     }
   }
   /* 铁定回访：最近答错的那一个，到点就立刻插回来（答错几次就贴多近） */
@@ -689,11 +706,12 @@ function nextCardWordRaw(){
     const w=f.queue.shift();
     if(!getEntry(w)) continue;
     if(!seedOK(w)) continue;
+    if(f.ms[w]) continue;
     if(f.ban[w]&&f.ban[w]>Date.now()) continue;
     FEED.seed=w; FEED.chain=chainFor(w); return w;
   }
   ensureQueue();
-  while(f.queue.length){ const w=f.queue.shift(); if(getEntry(w)&&!isNumWord(w)){ FEED.seed=w; FEED.chain=chainFor(w); return w; } }
+  while(f.queue.length){ const w=f.queue.shift(); if(getEntry(w)&&!isNumWord(w)&&!f.ms[w]){ FEED.seed=w; FEED.chain=chainFor(w); return w; } }
   const first=poolList()[0]||null; if(first){ FEED.seed=first; FEED.chain=chainFor(first); }
   return first;
 }
