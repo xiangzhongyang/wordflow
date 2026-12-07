@@ -5543,6 +5543,15 @@ function copyExport(){
 }
 function saveExportFile(){
   const t=document.getElementById('expTxt'); if(!t){ toast('没有内容'); return; }
+  const name='wordflow-memory-'+new Date().toISOString().slice(0,10)+'.json';
+  /* APK 里走原生：直接写进系统「下载」目录，文件管理器里能看见 */
+  try{
+    if(window.NativeFile&&typeof NativeFile.save==='function'){
+      const p=NativeFile.save(name,t.value);
+      if(p){ toast('已存到「'+p+'」· 文件管理 → 下载'); return; }
+      toast('保存失败，用「复制全文」发给我'); return;
+    }
+  }catch(e){}
   try{
     const blob=new Blob([t.value],{type:'application/json'});
     const a=document.createElement('a');

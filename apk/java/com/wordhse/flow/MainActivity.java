@@ -1,9 +1,12 @@
 package com.wordhse.flow;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
 import android.os.Bundle;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
@@ -17,6 +20,9 @@ import android.view.View;
 import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodManager;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
@@ -60,6 +66,7 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "NativeTTS");
         web.addJavascriptInterface(new Store(), "NativeStore");
+        web.addJavascriptInterface(new Files(), "NativeFile");
 
         setContentView(web);
         hookKeyboardInsets();
@@ -103,6 +110,41 @@ public class MainActivity extends Activity {
             });
             decor.requestApplyInsets();
         } catch (Throwable ignored) {}
+    }
+
+    /* 导出文件存到系统「下载」目录：安卓 10 起走 MediaStore，不用任何权限 */
+    public class Files {
+        @JavascriptInterface
+        public String save(String name, String content) {
+            String fileName = name == null || name.length() == 0 ? "wordflow.json" : name;
+            try {
+                byte[] data = (content == null ? "" : content).getBytes("UTF-8");
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                    v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                    v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri uri = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) return "";
+                    OutputStream os = getContentResolver().openOutputStream(uri);
+                    os.write(data);
+                    os.flush();
+                    os.close();
+                    return "下载/" + fileName;
+                }
+                File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                if (dir == null) return "";
+                if (!dir.exists()) dir.mkdirs();
+                File f = new File(dir, fileName);
+                FileOutputStream fo = new FileOutputStream(f);
+                fo.write(data);
+                fo.flush();
+                fo.close();
+                return "下载/" + fileName;
+            } catch (Throwable t) {
+                return "";
+            }
+        }
     }
 
     public class Store {
@@ -180,6 +222,7 @@ public class MainActivity extends Activity {
         if (web != null) {
             web.removeJavascriptInterface("NativeTTS");
             web.removeJavascriptInterface("NativeStore");
+            try { web.removeJavascriptInterface("NativeFile"); } catch (Throwable ignored) {}
             web.destroy();
             web = null;
         }
