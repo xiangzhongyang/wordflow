@@ -3652,6 +3652,8 @@ function nextCardWord(){
     if(prev) nearSchedule(prev,(Number(f.cardN)||0)+2);
     if(w){ FEED.seed=w; FEED.chain=chainFor(w); }
   }
+  /* final fallback: never return empty, scan the pool */
+  if(!w) w=forceAnyWord(prev);
   if(w){ f.cardN=(Number(f.cardN)||0)+1; FEED.lastServed=w; }
   return w;
 }
@@ -6312,6 +6314,8 @@ window.addEventListener('resize',function(){
   }
   FEED.badgeAwarded=0; FEED.session={n:0,mastered:0,wrong:0,best:0,recapN:0}; save(true);
   FEED.cur=nextCardWord();
+  /* boot must not render a blank card either */
+  if(!FEED.cur) FEED.cur=forceAnyWord('');
   FEED.revealed=false;
   renderFeed();
   attachStage();

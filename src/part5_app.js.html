@@ -603,6 +603,8 @@ window.addEventListener('resize',function(){
   }
   FEED.badgeAwarded=0; FEED.session={n:0,mastered:0,wrong:0,best:0,recapN:0}; save(true);
   FEED.cur=nextCardWord();
+  /* boot must not render a blank card either */
+  if(!FEED.cur) FEED.cur=forceAnyWord('');
   FEED.revealed=false;
   renderFeed();
   attachStage();
