@@ -549,6 +549,16 @@ function nextMustReturn(){
   return cand[0][2];
 }
 /* 还没认下来的词里，已经到期（或该回来）的有多少 */
+/* 还有多少「见过但没掌握」的词可刷：为 0 说明债清了，只剩没见过的词 */
+function debtLeft(){
+  const f=flow(); let c=0;
+  for(const w in f.sched){
+    const s=f.sched[w];
+    if(!s||!s.seen||f.ms[w]) continue;
+    c++;
+  }
+  return c;
+}
 function wrongBacklog(){
   const f=flow(), n=Number(f.cardN)||0; let c=0;
   for(const w in f.sched){
@@ -591,6 +601,25 @@ function ensureQueue(){
   }
   /* 5) 真的没词了才提前抽「最接近到期」的，避免刚开始就重复 */
   if(f.queue.length===0) push(nextByCard(true,'any'));
+  /* 6) 债已清空：剩下的全是没见过的词，配额用完也要继续给，不然页面会空着
+     但清债模式是用户明确说「先别给新词」，这里不抢跑，只提示 */
+  if(f.clearMode&&debtLeft()===0&&f.queue.length<3&&f.quotaWarn!==todayKey()){
+    f.quotaWarn=todayKey();
+    if(typeof toast==='function') toast('债已清空 · 可以关掉清债模式继续刷新词');
+  }
+  if(!f.clearMode&&f.queue.length<10&&debtLeft()===0){
+    const hard=240;
+    let g2=0;
+    while(f.queue.length<10&&g2++<12){
+      if((Number(f.day&&f.day.new)||0)>=hard) break;
+      const w=nextNew(); if(!w) break;
+      push(w);
+      if(f.quotaWarn!==todayKey()){
+        f.quotaWarn=todayKey();
+        if(typeof toast==='function') toast('今天的新词配额用完了 · 债已清空，继续给你新词');
+      }
+    }
+  }
 }
 
 const NUM_WORDS={zero:1,one:1,two:1,three:1,four:1,five:1,six:1,seven:1,eight:1,nine:1,ten:1,eleven:1,twelve:1,thirteen:1,fourteen:1,fifteen:1,sixteen:1,seventeen:1,eighteen:1,nineteen:1,twenty:1,thirty:1,forty:1,fifty:1,sixty:1,seventy:1,eighty:1,ninety:1,hundred:1,thousand:1,million:1,billion:1,trillion:1,dozen:1,first:1,second:1,third:1,fourth:1,fifth:1,sixth:1,seventh:1,eighth:1,ninth:1,tenth:1,eleventh:1,twelfth:1,thirteenth:1,fourteenth:1,fifteenth:1,sixteenth:1,seventeenth:1,eighteenth:1,nineteenth:1,twentieth:1,thirtieth:1,fortieth:1,fiftieth:1,sixtieth:1,seventieth:1,eightieth:1,ninetieth:1,hundredth:1,thousandth:1,millionth:1,billionth:1};
@@ -625,6 +654,7 @@ function deferWord(w,at){
   if(!w) return;
   const f=flow(), k=String(w||'').toLowerCase();
   if(Array.isArray(f.queue)) f.queue=f.queue.filter(function(x){ return String(x||'').toLowerCase()!==k; });
+  if(Array.isArray(f.retryQ)) f.retryQ=f.retryQ.filter(function(x){ return String(x||'').toLowerCase()!==k; });
   if(Array.isArray(FEED.chain)) FEED.chain=FEED.chain.filter(function(c){ return c&&String(c.w||'').toLowerCase()!==k; });
   if(Array.isArray(f.simq)) f.simq=f.simq.filter(function(x){ return String(x||'').toLowerCase()!==k; });
   nearSchedule(k,Number(at)||((Number(f.cardN)||0)+2));
@@ -746,6 +776,11 @@ function nextCardWordRaw(){
   }
   ensureQueue();
   while(f.queue.length){ const w=f.queue.shift(); if(getEntry(w)&&!isNumWord(w)&&!f.ms[w]){ FEED.seed=w; FEED.chain=chainFor(w); return w; } }
+  /* 兜底：没债可还时，直接捞一个没见过的词，别再回已掌握的词 */
+  if(debtLeft()===0){
+    const nw=nextNew();
+    if(nw){ FEED.seed=nw; FEED.chain=chainFor(nw); return nw; }
+  }
   const first=poolList()[0]||null; if(first){ FEED.seed=first; FEED.chain=chainFor(first); }
   return first;
 }
@@ -1554,6 +1589,25 @@ function goldOK(w){
   }
   return true;
 }
+/* 实在没词可出时的最后兜底：扫词池，给一个没掌握、没见过的词 */
+function forceAnyWord(prev){
+  const f=flow(), list=poolList();
+  for(let i=0;i<list.length;i++){
+    const c=list[i];
+    if(isNumWord(c)||f.ms[c]) continue;
+    if(sameWord(c,prev)) continue;
+    const s=f.sched[c];
+    if(s&&s.seen) continue;
+    return c;
+  }
+  for(let i=0;i<list.length;i++){
+    const c=list[i];
+    if(isNumWord(c)||f.ms[c]) continue;
+    if(sameWord(c,prev)) continue;
+    return c;
+  }
+  return null;
+}
 function nextCard(){
   ensureQueue();
   FEED.chainCount=0;
@@ -1565,6 +1619,7 @@ function nextCard(){
   let w=null;
   if(req){ w=req; FEED.fromOkq=false; }
   else w=nextCardWord();
+  if(!w){ w=forceAnyWord(prev); }
   if(!w){ tipStatus('词池刷完了','去单词本加几个新词'); return; }
   f.showN=(f.showN||0)+1;
   FEED.gold=false;
@@ -1575,6 +1630,16 @@ function nextCard(){
       deferWord(String(gw).toLowerCase(),(Number(f.cardN)||0)+2);
       w=gw; FEED.chain=[]; FEED.relTag='金卡 · 低频考点'; FEED.seed=gw; FEED.gold=true;
     }
+  }
+  /* 最后一道保险：无论如何都不能和上一张同词 */
+  if(sameWord(w,prev)){
+    deferWord(String(w).toLowerCase(),(Number(f.cardN)||0)+2);
+    let alt=null;
+    const qq=(f.queue||[]).slice();
+    for(let i=0;i<qq.length;i++){ const x=qq[i]; if(getEntry(x)&&!isNumWord(x)&&!f.ms[x]&&!sameWord(x,prev)){ alt=x; f.queue.splice(i,1); break; } }
+    if(!alt) alt=nextNew();
+    if(!alt) alt=forceAnyWord(prev);
+    if(alt){ w=alt; FEED.chain=[]; FEED.seed=alt; }
   }
   FEED.isReturn=!!req;
   FEED.secondTry=!req&&!!FEED.fromOkq;
