@@ -1,10 +1,13 @@
-# publish-v29  version comes from AndroidManifest, patch is always wordflow-latest.diff
+# publish-v30  version from AndroidManifest, patch via wordflow-latest.diff, trigger on diff push
 name: publish-wordflow
 
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/publish.yml']
+    paths:
+      - '.github/workflows/publish.yml'
+      - 'wordflow-latest.diff'
+      - 'release-notes.md'
   workflow_dispatch:
 
 permissions:
