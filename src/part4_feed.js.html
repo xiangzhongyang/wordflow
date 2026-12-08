@@ -27,6 +27,13 @@ function flow(){
   if(!f.pointMarks||typeof f.pointMarks!=='object') f.pointMarks={};
   if(typeof f.pointIdx!=='number') f.pointIdx=0;
   if(!f.pointSeen||typeof f.pointSeen!=='object') f.pointSeen={};
+  if(!Array.isArray(f.scanGroup)) f.scanGroup=[];
+  if(!f.scanKnow||typeof f.scanKnow!=='object') f.scanKnow={};
+  if(typeof f.scanIdx!=='number') f.scanIdx=0;
+  if(typeof f.scanN!=='number') f.scanN=0;
+  if(typeof f.scanG!=='number') f.scanG=0;
+  if(!Array.isArray(f.scanPend)) f.scanPend=[];
+  if(f.scanOpen===undefined) f.scanOpen=null;
   if(typeof f.badgeN!=='number') f.badgeN=f.badge300?Math.max(1,Math.floor((f.best||0)/300)):0;
   if(typeof f.newCap!=='number'||!f.newCap||f.newCap<3||f.newCap>40) f.newCap=14;
   if(!Array.isArray(f.trace)) f.trace=[];
