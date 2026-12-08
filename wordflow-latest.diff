@@ -1,0 +1,34 @@
+--- a/src/part5_app.js.html
++++ b/src/part5_app.js.html
+@@ -778,3 +778,2 @@
+   try{ if(navigator.vibrate) navigator.vibrate(16); }catch(e){}
+-  toast('已取消认识：'+k);
+   return true;
+@@ -858,8 +857,5 @@
+ function scanNext(){
+-  const r=commitScan();
++  commitScan();
+   scanBuild();
+   renderScan();
+-  if(r && r.known+r.unknown>0){
+-    toast('已记下：认识 '+r.known+' · 不认识 '+r.unknown);
+-  }
+ }
+--- a/apk/AndroidManifest.xml
++++ b/apk/AndroidManifest.xml
+@@ -3,4 +3,4 @@
+     package="com.wordhse.flow"
+-    android:versionCode="101"
+-    android:versionName="6.11.19">
++    android:versionCode="102"
++    android:versionName="6.11.20">
+ 
+--- a/apk/build_apk.sh
++++ b/apk/build_apk.sh
+@@ -19,4 +19,4 @@
+ 
+-VERSION_CODE="${VERSION_CODE:-101}"
+-VERSION_NAME="${VERSION_NAME:-6.11.19}"
++VERSION_CODE="${VERSION_CODE:-102}"
++VERSION_NAME="${VERSION_NAME:-6.11.20}"
+ KS="${KEYSTORE:-debug.keystore}"
