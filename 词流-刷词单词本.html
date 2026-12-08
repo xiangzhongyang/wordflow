@@ -6539,7 +6539,6 @@ function scUnmark(w){
   save(true);
   scPaint(k);
   try{ if(navigator.vibrate) navigator.vibrate(16); }catch(e){}
-  toast('已取消认识：'+k);
   return true;
 }
 
@@ -6619,12 +6618,9 @@ function commitScan(){
 }
 
 function scanNext(){
-  const r=commitScan();
+  commitScan();
   scanBuild();
   renderScan();
-  if(r && r.known+r.unknown>0){
-    toast('已记下：认识 '+r.known+' · 不认识 '+r.unknown);
-  }
 }
 
 /* ---------- 事件 ---------- */
