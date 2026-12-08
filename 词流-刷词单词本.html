@@ -6463,7 +6463,6 @@ function renderScan(){
   h+=scanSheetHTML();
   screen().innerHTML=h;
   setTab('scan');
-  scanPressBind();
   fitScanWords();
   requestAnimationFrame(fitScanWords);
   setTimeout(fitScanWords,80);
@@ -6708,6 +6707,11 @@ window.__kb=function(h){
 window.__handleBack=function(){
   try{
     if(S.sheet){ closeSheet(); return true; }
+    /* 扫词页：词卡开着就只收起词卡，留在扫词页，别退回首页 */
+    if(S.tab==='scan'){
+      const f=flow();
+      if(f&&f.scanOpen){ f.scanOpen=null; save(true); renderScan(); return true; }
+    }
     if(FEED.revealed){ foldCard(); return true; }
     if(S.tab!=='feed'){ goTab('feed'); return true; }
   }catch(e){}
