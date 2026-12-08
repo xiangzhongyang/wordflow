@@ -1,0 +1,32 @@
+--- a/src/part5_app.js.html
++++ b/src/part5_app.js.html
+@@ -702,3 +702,2 @@
+   setTab('scan');
+-  scanPressBind();
+   fitScanWords();
+@@ -947,2 +946,7 @@
+     if(S.sheet){ closeSheet(); return true; }
++    /* 扫词页：词卡开着就只收起词卡，留在扫词页，别退回首页 */
++    if(S.tab==='scan'){
++      const f=flow();
++      if(f&&f.scanOpen){ f.scanOpen=null; save(true); renderScan(); return true; }
++    }
+     if(FEED.revealed){ foldCard(); return true; }
+--- a/apk/AndroidManifest.xml
++++ b/apk/AndroidManifest.xml
+@@ -3,4 +3,4 @@
+     package="com.wordhse.flow"
+-    android:versionCode="102"
+-    android:versionName="6.11.20">
++    android:versionCode="103"
++    android:versionName="6.11.21">
+ 
+--- a/apk/build_apk.sh
++++ b/apk/build_apk.sh
+@@ -19,4 +19,4 @@
+ 
+-VERSION_CODE="${VERSION_CODE:-102}"
+-VERSION_NAME="${VERSION_NAME:-6.11.20}"
++VERSION_CODE="${VERSION_CODE:-103}"
++VERSION_NAME="${VERSION_NAME:-6.11.21}"
+ KS="${KEYSTORE:-debug.keystore}"
