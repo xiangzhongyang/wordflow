@@ -171,6 +171,7 @@ function pointLeft(){
     const w=list[i];
     if(!w||isNumWord(w)||!getEntry(w)) continue;
     if(f.ms[w]||isHeld(w)) continue;
+    if(f.pointSeen&&f.pointSeen[w]) continue;
     if(f.ban[w]&&f.ban[w]>Date.now()) continue;
     n++;
   }
@@ -187,9 +188,12 @@ function buildPointGroup(n){
     if(!w||seen.has(w)) continue;
     if(isNumWord(w)||!getEntry(w)) continue;
     if(f.ms[w]||isHeld(w)) continue;
+    if(f.pointSeen&&f.pointSeen[w]) continue;
     if(f.ban[w]&&f.ban[w]>Date.now()) continue;
     seen.add(w); group.push(w);
   }
+  if(!f.pointSeen||typeof f.pointSeen!=='object') f.pointSeen={};
+  group.forEach(function(w){ f.pointSeen[w]=1; });   /* 出过这一屏就不再回点词页 */
   f.pointIdx=idx;
   f.pointGroup=group;
   f.pointMarks={};
@@ -290,7 +294,8 @@ function snapshotPointState(){
     chain:(FEED.chain||[]).slice(),
     relTag:FEED.relTag||'',
     sched:schedSnap,
-    logN:(f.pointMissLog||[]).length
+    logN:(f.pointMissLog||[]).length,
+    pseen:Object.assign({},f.pointSeen||{})
   };
 }
 function armPointUndoTimer(){
@@ -328,6 +333,8 @@ function undoPointRefresh(){
     if(u.sched[w]) f.sched[w]=u.sched[w]; else delete f.sched[w];
   });
   if(Array.isArray(f.pointMissLog)&&u.logN!=null) f.pointMissLog.length=Math.min(f.pointMissLog.length,u.logN);
+  if(u.pseen) f.pointSeen=Object.assign({},u.pseen);
+  (u.group||[]).forEach(function(w){ if(f.pointSeen) delete f.pointSeen[w]; });
   FEED.chain=(u.chain||[]).slice();
   FEED.relTag=u.relTag||'';
   save(true);

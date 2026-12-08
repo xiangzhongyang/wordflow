@@ -26,6 +26,7 @@ function flow(){
   if(!Array.isArray(f.pointGroup)) f.pointGroup=[];
   if(!f.pointMarks||typeof f.pointMarks!=='object') f.pointMarks={};
   if(typeof f.pointIdx!=='number') f.pointIdx=0;
+  if(!f.pointSeen||typeof f.pointSeen!=='object') f.pointSeen={};
   if(typeof f.badgeN!=='number') f.badgeN=f.badge300?Math.max(1,Math.floor((f.best||0)/300)):0;
   if(typeof f.newCap!=='number'||!f.newCap||f.newCap<3||f.newCap>40) f.newCap=14;
   if(!Array.isArray(f.trace)) f.trace=[];
