@@ -1,0 +1,308 @@
+--- a/src/part1_head.html
++++ b/src/part1_head.html
+@@ -1713,2 +1713,37 @@
+ .pthint em{font-style:normal;color:#cdb08a}
++/* ================= 扫词页 ================= */
++.scblock{
++  position:relative;min-height:0;padding:5px 5px;border-radius:11px;
++  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
++  border:1px solid rgba(229,176,106,.15);
++  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
++  cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
++  transition:transform .12s ease,background .18s ease,border-color .18s ease,box-shadow .18s ease;
++}
++.scblock:active{transform:scale(.975)}
++.scblock .scw{font-family:'Noto Serif SC',serif;font-size:16.5px;font-weight:600;color:#f2e0c1;white-space:nowrap;line-height:1.3;max-width:100%;overflow:hidden;text-align:center}
++.scblock .scm{font-size:9px;line-height:1.28;color:#7b6750;text-align:center;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
++.scblock.know{
++  background:linear-gradient(155deg,#ffe7a8,#f3cb7c 55%,#dfae58);
++  border-color:#f6d894;
++  box-shadow:0 10px 22px -16px rgba(0,0,0,.75),0 0 16px -9px rgba(255,204,110,.6);
++}
++.scblock.know .scw{color:#4b2c08}
++.scblock.know .scm{color:#7a5522}
++.scblock.know::after{content:'✓';position:absolute;right:5px;top:4px;font-size:9px;line-height:1;color:#4b2c08;background:rgba(59,36,8,.14);border-radius:50%;width:12px;height:12px;display:flex;align-items:center;justify-content:center}
++.scbar-b{display:flex;gap:7px;align-items:center}
++.scsheet{
++  position:fixed;inset:0;z-index:70;overflow:auto;
++  background:rgba(8,6,4,.88);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);
++  padding:calc(env(safe-area-inset-top) + 16px) 14px calc(env(safe-area-inset-bottom) + 30px);
++}
++.scsheet-in{
++  max-width:432px;margin:0 auto;border-radius:20px;padding:14px 16px 20px;
++  background:linear-gradient(175deg,rgba(30,23,16,.99),rgba(18,14,10,.99));
++  border:1px solid rgba(229,176,106,.3);
++  box-shadow:0 26px 52px -20px rgba(0,0,0,.9);
++}
++.scbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;padding-bottom:8px;border-bottom:1px solid rgba(229,176,106,.14)}
++.scbar span{font-family:'Noto Serif SC',serif;font-size:11px;letter-spacing:.18em;color:#a88b66}
++.scbar button{border:1px solid rgba(229,176,106,.34);background:rgba(255,255,255,.06);color:#e7d3b0;border-radius:9px;padding:5px 12px;font-size:11.5px}
+ .ptgrid{
+--- a/src/part2_body.html
++++ b/src/part2_body.html
+@@ -8,2 +8,6 @@
+     </div>
++    <div class="tab" data-tab="scan">
++      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 12S6.2 5.6 12 5.6 21.4 12 21.4 12 17.8 18.4 12 18.4 2.6 12Z"/><circle cx="12" cy="12" r="2.9"/></svg>
++      <span>扫词</span>
++    </div>
+     <div class="tab" data-tab="point">
+--- a/src/part4_feed.js.html
++++ b/src/part4_feed.js.html
+@@ -29,2 +29,9 @@
+   if(!f.pointSeen||typeof f.pointSeen!=='object') f.pointSeen={};
++  if(!Array.isArray(f.scanGroup)) f.scanGroup=[];
++  if(!f.scanKnow||typeof f.scanKnow!=='object') f.scanKnow={};
++  if(typeof f.scanIdx!=='number') f.scanIdx=0;
++  if(typeof f.scanN!=='number') f.scanN=0;
++  if(typeof f.scanG!=='number') f.scanG=0;
++  if(!Array.isArray(f.scanPend)) f.scanPend=[];
++  if(f.scanOpen===undefined) f.scanOpen=null;
+   if(typeof f.badgeN!=='number') f.badgeN=f.badge300?Math.max(1,Math.floor((f.best||0)/300)):0;
+--- a/src/part5_app.js.html
++++ b/src/part5_app.js.html
+@@ -15,2 +15,3 @@
+   if(t==='feed'){ renderFeed(); attachStage(); }
++  else if(t==='scan'){ ensureScanGroup(); renderScan(); }
+   else if(t==='point'){ ensurePointGroup(); renderPoint(); }
+@@ -565,2 +566,204 @@
+ 
++/* ---------- 扫词 ---------- */
++/* 一屏 27 个纯英文词：点一下＝认识（出最常见释义），再点一下＝整张词卡 */
++function scanSize(){ return pointLayout().size; }
++
++function scanBuild(){
++  const f=flow(), need=scanSize(), list=poolList(), out=[], seen={};
++  const cn=Number(f.cardN)||0;
++  function usable(w){
++    if(!w||seen[w]) return false;
++    if(isNumWord(w)||!getEntry(w)) return false;
++    if(f.ms[w]) return false;
++    if(f.ban[w]&&f.ban[w]>Date.now()) return false;
++    return true;
++  }
++  function take(w){ if(usable(w)){ seen[w]=1; out.push(w); return true; } return false; }
++
++  /* 1) 上一批扫过的词：不认识的下一组就回来，认识的两组后回来 */
++  const gN=Number(f.scanG)||0;
++  const pend=(Array.isArray(f.scanPend)?f.scanPend:[]);
++  const ready=[];
++  pend.forEach(function(it){
++    if(!it||!it.w) return;
++    if(f.ms[it.w]) return;                     /* 已经掌握了就不用再扫 */
++    if(Number(it.at)<=gN) ready.push(it);
++  });
++  ready.sort(function(a,b){
++    const sa=f.sched[a.w]||{}, sb=f.sched[b.w]||{};
++    return (Number(b.lapses)||0)-(Number(a.lapses)||0);
++  });
++  const cap=Math.min(need,Math.max(4,Math.round(need*0.6)));
++  const keep=[];
++  ready.forEach(function(it){
++    if(out.length>=cap || !take(it.w)) keep.push({w:it.w, at:gN+1});  /* 这一屏放不下，顺延到下一屏 */
++  });
++  f.scanPend=pend.filter(function(it){ return it&&it.w&&Number(it.at)>gN && !f.ms[it.w]; })
++    .concat(keep.filter(function(it){ return !f.ms[it.w]; }));
++
++  /* 1b) 顺手把刷词里到期该见的老词也捞上来（错得多的优先） */
++  const due=[];
++  for(const w in f.sched){
++    const s=f.sched[w];
++    if(!s||!s.seen||f.ms[w]||seen[w]) continue;
++    if((Number(s.dueCard)||0)>cn) continue;
++    due.push([w,Number(s.lapses)||0,Number(s.dueCard)||0]);
++  }
++  due.sort(function(a,b){ return b[1]-a[1] || a[2]-b[2]; });
++  for(let i=0;i<due.length && out.length<cap;i++) take(due[i][0]);
++
++  /* 2) 没见过的词，顺着词池往下取 */
++  let idx=Number(f.scanIdx)||0;
++  if(idx>=list.length) idx=0;
++  let guard=list.length*2;
++  while(out.length<need && guard-->0){
++    const w=list[idx]; idx=(idx+1)%list.length;
++    take(w);
++  }
++  f.scanIdx=idx;
++
++  /* 3) 还不够就拿见过的老词（离到期最近的先补） */
++  if(out.length<need){
++    const rest=[];
++    for(const w in f.sched){
++      const s=f.sched[w];
++      if(s&&s.seen&&!f.ms[w]&&!seen[w]) rest.push([w,Number(s.dueCard)||0]);
++    }
++    rest.sort(function(a,b){ return a[1]-b[1]; });
++    for(let i=0;i<rest.length && out.length<need;i++) take(rest[i][0]);
++  }
++
++  f.scanGroup=out;
++  f.scanKnow={};
++  f.scanOpen=null;
++  f.scanN=out.length;
++  save(true);
++  return out;
++}
++
++function ensureScanGroup(){
++  const f=flow(), need=scanSize();
++  if(!Array.isArray(f.scanGroup)||!f.scanGroup.length||Number(f.scanN)!==need) scanBuild();
++  if(!f.scanKnow||typeof f.scanKnow!=='object') f.scanKnow={};
++  if(!f.scanOpen) f.scanOpen=null;
++}
++
++function scanTileHTML(w,known){
++  const e=getEntry(w);
++  const m=known?briefText(e):'';
++  return '<div class="scblock'+(known?' know':'')+'" data-scan="'+esc(w)+'">'+
++      '<div class="scw">'+esc(w)+'</div>'+
++      (known?('<div class="scm">'+esc(m)+'</div>'):'')+
++    '</div>';
++}
++
++function scanSheetHTML(){
++  const f=flow(), w=f.scanOpen;
++  if(!w) return '';
++  const e=getEntry(w);
++  if(!e) return '';
++  return '<div class="scsheet" data-act="scanClose">'+
++      '<div class="scsheet-in" data-stop="1">'+
++      '<div class="scbar"><span>词卡 · '+esc(w)+'</span>'+
++        '<div class="scbar-b"><button data-act="scanUnknow">取消认识</button>'+
++        '<button data-act="scanClose">收起</button></div></div>'+
++      entryHTML(e,{related:true,more:false})+
++      '</div></div>';
++}
++
++function renderScan(){
++  ensureScanGroup();
++  const f=flow(), g=f.scanGroup||[], know=f.scanKnow||{};
++  const total=g.length;
++  let n=0; g.forEach(function(w){ if(know[w]) n++; });
++  const lay=pointLayout();
++  let h='<div class="ptpage" style="--ptc:'+lay.cols+'">';
++  h+='<div class="pthead">'+
++      '<div class="ptbrand"><div class="mark"></div><h1>扫词</h1><b>'+(total||0)+' WORDS</b></div>'+
++      '<div class="ptcount"><b id="scMarked">'+n+'</b> / '+total+' 已点'+
++        '<div class="ptrest">点一下＝认识 · 再点开词卡</div></div>'+
++    '</div>';
++  h+='<div class="ptgrid" id="scgrid" style="grid-template-columns:repeat('+lay.cols+',minmax(0,1fr))">';
++  if(!total){
++    h+='<div class="ptempty">词池里暂时没有可扫的词。</div>';
++  }else{
++    g.forEach(function(w){ h+=scanTileHTML(w,!!know[w]); });
++  }
++  h+='</div>';
++  h+='<div class="ptfoot"><button class="ptnew" data-act="scanNext">换下一组 · '+total+' 词</button></div>';
++  h+='</div>';
++  h+=scanSheetHTML();
++  screen().innerHTML=h;
++  setTab('scan');
++  fitScanWords();
++  requestAnimationFrame(fitScanWords);
++  setTimeout(fitScanWords,80);
++}
++
++function fitScanWords(){
++  document.querySelectorAll('.scblock .scw').forEach(function(el){
++    el.style.fontSize='';
++    let fs=16.5;
++    while(fs>10 && el.scrollWidth>el.clientWidth+2){
++      fs-=0.5;
++      el.style.fontSize=fs+'px';
++    }
++  });
++}
++
++/* 点击节奏：0 未点 → 1 认识（出释义）→ 2 开词卡 */
++function tapScan(w){
++  const f=flow(), k=String(w||'');
++  if(!k||!Array.isArray(f.scanGroup)||f.scanGroup.indexOf(k)<0) return;
++  if(f.scanOpen){ f.scanOpen=null; }
++  f.scanKnow=f.scanKnow||{};
++  if(!f.scanKnow[k]){
++    f.scanKnow[k]=1;
++    save(true);
++    renderScan();
++    return;
++  }
++  f.scanOpen=k;
++  save(true);
++  renderScan();
++}
++
++/* 换下一组：认识的、不认识的都丢回排期，隔几组再回来 */
++function commitScan(){
++  const f=flow(), g=(f.scanGroup||[]).slice(), know=f.scanKnow||{};
++  if(!g.length) return {known:0,unknown:0};
++  const base=Number(f.cardN)||0, size=g.length;
++  const gN=(Number(f.scanG)||0)+1;
++  let known=0;
++  const pend=Array.isArray(f.scanPend)?f.scanPend.filter(function(it){ return it&&it.w && g.indexOf(it.w)<0; }):[];
++  g.forEach(function(w){
++    const v=know[w]?1:-1;
++    if(v===1) known++;
++    applyRate(w,v,{});
++    purgeWord(w);
++    const s=sch(w);
++    if(f.ms[w]){ s.dueCard=base+size*8; return; }
++    s.dueCard=base+(v===1?size*3:size);
++    /* 认识：隔两组再回；不认识：下一组就回 */
++    pend.push({w:w, at:gN+(v===1?1:0)});
++  });
++  f.cardN=base+size;
++  f.scanG=gN;
++  f.scanPend=pend.slice(-240);
++  f.scanGroup=[];
++  f.scanKnow={};
++  f.scanOpen=null;
++  save(true);
++  return {known:known,unknown:size-known};
++}
++
++function scanNext(){
++  const r=commitScan();
++  scanBuild();
++  renderScan();
++  if(r && r.known+r.unknown>0){
++    toast('已记下：认识 '+r.known+' · 不认识 '+r.unknown);
++  }
++}
++
+ /* ---------- 事件 ---------- */
+@@ -570,2 +773,5 @@
+ 
++  const sc=ev.target.closest('[data-scan]');
++  if(sc){ tapScan(sc.dataset.scan); return; }
++
+   const pt=ev.target.closest('[data-point]');
+@@ -618,2 +824,11 @@
+     case 'bkmore': S.bkLimit=(S.bkLimit||60)+100; renderBook(); break;
++    case 'scanNext': scanNext(); break;
++    case 'scanUnknow': {
++      const ff=flow(); const w=ff.scanOpen;
++      if(w){ if(ff.scanKnow) delete ff.scanKnow[w]; ff.scanOpen=null; save(true); renderScan(); }
++      break;
++    }
++    case 'scanClose': {
++      const ff=flow(); ff.scanOpen=null; save(true); renderScan(); break;
++    }
+     case 'pointNew': refreshPointGroup(); break;
+--- a/apk/AndroidManifest.xml
++++ b/apk/AndroidManifest.xml
+@@ -3,4 +3,4 @@
+     package="com.wordhse.flow"
+-    android:versionCode="97"
+-    android:versionName="6.11.15">
++    android:versionCode="98"
++    android:versionName="6.11.16">
+ 
+--- a/apk/build_apk.sh
++++ b/apk/build_apk.sh
+@@ -19,4 +19,4 @@
+ 
+-VERSION_CODE="${VERSION_CODE:-97}"
+-VERSION_NAME="${VERSION_NAME:-6.11.15}"
++VERSION_CODE="${VERSION_CODE:-98}"
++VERSION_NAME="${VERSION_NAME:-6.11.16}"
+ KS="${KEYSTORE:-debug.keystore}"
