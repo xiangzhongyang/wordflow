@@ -6449,7 +6449,7 @@ function renderScan(){
   h+='<div class="pthead">'+
       '<div class="ptbrand"><div class="mark"></div><h1>扫词</h1><b>'+(total||0)+' WORDS</b></div>'+
       '<div class="ptcount"><b id="scMarked">'+n+'</b> / '+total+' 已点'+
-        '<div class="ptrest">点一下＝认识 · 长按看词卡 · 双击取消</div></div>'+
+        '<div class="ptrest">点一下＝认识 · 再点＝取消 · 长按看词卡</div></div>'+
     '</div>';
   h+='<div class="ptgrid" id="scgrid" style="grid-template-columns:repeat('+lay.cols+',minmax(0,1fr))">';
   if(!total){
@@ -6528,7 +6528,7 @@ function openScanCard(w){
   renderScan();
 }
 
-/* 手势：单击＝认识，长按＝开词卡，双击＝取消认识 */
+/* 手势：单击＝认识/再点＝取消，长按＝开词卡 */
 let SCAN_G={w:'',lp:null,long:false,x:0,y:0,lastT:0,lastW:''};
 
 function scUnmark(w){
@@ -6578,13 +6578,9 @@ document.addEventListener('pointerup',function(ev){
   scanGeStop();
   SCAN_G.w='';
   if(!w||SCAN_G.long) return;
-  const now=Date.now();
-  if(now-SCAN_G.lastT<340 && SCAN_G.lastW===w){
-    SCAN_G.lastT=0; SCAN_G.lastW='';
-    scUnmark(w);
-    return;
-  }
-  SCAN_G.lastT=now; SCAN_G.lastW=w;
+  /* 点一次＝认识；已经认识的再点一次＝取消认识 */
+  const f=flow();
+  if((f.scanKnow||{})[w]){ scUnmark(w); return; }
   tapScan(w);
 },true);
 
