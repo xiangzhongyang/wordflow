@@ -292,8 +292,8 @@
 +++ b/apk/AndroidManifest.xml
 @@ -3,4 +3,4 @@
      package="com.wordhse.flow"
--    android:versionCode="97"
--    android:versionName="6.11.15">
+-    android:versionCode="96"
+-    android:versionName="6.11.14">
 +    android:versionCode="98"
 +    android:versionName="6.11.16">
  
@@ -301,8 +301,8 @@
 +++ b/apk/build_apk.sh
 @@ -19,4 +19,4 @@
  
--VERSION_CODE="${VERSION_CODE:-97}"
--VERSION_NAME="${VERSION_NAME:-6.11.15}"
+-VERSION_CODE="${VERSION_CODE:-96}"
+-VERSION_NAME="${VERSION_NAME:-6.11.14}"
 +VERSION_CODE="${VERSION_CODE:-98}"
 +VERSION_NAME="${VERSION_NAME:-6.11.16}"
  KS="${KEYSTORE:-debug.keystore}"
