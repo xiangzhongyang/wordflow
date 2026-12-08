@@ -1718,6 +1718,7 @@ body.reading .fnext,body.reading .fnextword{display:none!important}
   border:1px solid rgba(229,176,106,.15);
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
   cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+  -webkit-touch-callout:none;touch-action:manipulation;
   transition:transform .12s ease,background .18s ease,border-color .18s ease,box-shadow .18s ease;
 }
 .scblock:active{transform:scale(.975)}
@@ -6395,6 +6396,12 @@ function scanBuild(){
     for(let i=0;i<rest.length && out.length<need;i++) take(rest[i][0]);
   }
 
+  /* 每一组打乱顺序：同一批词每次落点不同，防止靠位置硬记 */
+  for(let i=out.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    const tmp=out[i]; out[i]=out[j]; out[j]=tmp;
+  }
+
   f.scanGroup=out;
   f.scanKnow={};
   f.scanOpen=null;
@@ -6443,7 +6450,7 @@ function renderScan(){
   h+='<div class="pthead">'+
       '<div class="ptbrand"><div class="mark"></div><h1>扫词</h1><b>'+(total||0)+' WORDS</b></div>'+
       '<div class="ptcount"><b id="scMarked">'+n+'</b> / '+total+' 已点'+
-        '<div class="ptrest">点一下＝认识 · 再点开词卡</div></div>'+
+        '<div class="ptrest">点一下＝认识 · 再点开词卡 · 长按取消</div></div>'+
     '</div>';
   h+='<div class="ptgrid" id="scgrid" style="grid-template-columns:repeat('+lay.cols+',minmax(0,1fr))">';
   if(!total){
@@ -6457,6 +6464,7 @@ function renderScan(){
   h+=scanSheetHTML();
   screen().innerHTML=h;
   setTab('scan');
+  scanPressBind();
   fitScanWords();
   requestAnimationFrame(fitScanWords);
   setTimeout(fitScanWords,80);
@@ -6488,6 +6496,48 @@ function tapScan(w){
   f.scanOpen=k;
   save(true);
   renderScan();
+}
+
+/* 长按＝取消认识（不弹词卡，直接把这一格退回「未点」） */
+let SCAN_PRESS={timer:null,w:'',x:0,y:0,mute:0};
+function scanPressStop(){
+  if(SCAN_PRESS.timer){ clearTimeout(SCAN_PRESS.timer); SCAN_PRESS.timer=null; }
+}
+function scanUnmark(w){
+  const f=flow(), k=String(w||'');
+  if(!k||!f.scanKnow||!f.scanKnow[k]) return false;
+  delete f.scanKnow[k];
+  if(f.scanOpen===k) f.scanOpen=null;
+  save(true);
+  renderScan();
+  try{ if(navigator.vibrate) navigator.vibrate(18); }catch(e){}
+  toast('已取消认识：'+k);
+  return true;
+}
+function scanPressStart(ev,w){
+  scanPressStop();
+  SCAN_PRESS.w=w;
+  SCAN_PRESS.x=Number(ev.clientX)||0;
+  SCAN_PRESS.y=Number(ev.clientY)||0;
+  SCAN_PRESS.timer=setTimeout(function(){
+    SCAN_PRESS.timer=null;
+    SCAN_PRESS.mute=Date.now()+900;          /* 长按结束后紧跟的那次 click 不再算「点一下」 */
+    scanUnmark(w);
+  },520);
+}
+function scanPressBind(){
+  if(SCAN_PRESS.bind) return;
+  SCAN_PRESS.bind=1;
+  document.addEventListener('pointerdown',function(ev){
+    const t=(ev.target&&ev.target.closest)?ev.target.closest('[data-scan]'):null;
+    if(t) scanPressStart(ev,t.dataset.scan);
+  },true);
+  document.addEventListener('pointermove',function(ev){
+    if(!SCAN_PRESS.timer) return;
+    if(Math.abs((Number(ev.clientX)||0)-SCAN_PRESS.x)>12 || Math.abs((Number(ev.clientY)||0)-SCAN_PRESS.y)>12) scanPressStop();
+  },true);
+  document.addEventListener('pointerup',scanPressStop,true);
+  document.addEventListener('pointercancel',scanPressStop,true);
 }
 
 /* 换下一组：认识的、不认识的都丢回排期，隔几组再回来 */
@@ -6534,7 +6584,10 @@ document.addEventListener('click',function(ev){
   if(tab){ goTab(tab.dataset.tab); return; }
 
   const sc=ev.target.closest('[data-scan]');
-  if(sc){ tapScan(sc.dataset.scan); return; }
+  if(sc){
+    if(Date.now()<SCAN_PRESS.mute){ return; }
+    tapScan(sc.dataset.scan); return;
+  }
 
   const pt=ev.target.closest('[data-point]');
   if(pt){ togglePoint(pt.dataset.point); return; }
