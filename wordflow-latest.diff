@@ -1,0 +1,188 @@
+--- a/src/part5_app.js.html
++++ b/src/part5_app.js.html
+@@ -673,4 +673,3 @@
+       '<div class="scbar"><span>词卡 · '+esc(w)+'</span>'+
+-        '<div class="scbar-b"><button data-act="scanUnknow">取消认识</button>'+
+-        '<button data-act="scanClose">收起</button></div></div>'+
++        '<button data-act="scanClose">收起</button></div>'+
+       entryHTML(e,{related:true,more:false})+
+@@ -689,3 +688,3 @@
+       '<div class="ptcount"><b id="scMarked">'+n+'</b> / '+total+' 已点'+
+-        '<div class="ptrest">点一下＝认识 · 再点开词卡 · 长按取消</div></div>'+
++        '<div class="ptrest">点一下＝认识 · 长按看词卡 · 双击取消</div></div>'+
+     '</div>';
+@@ -724,11 +723,42 @@
+   if(!k||!Array.isArray(f.scanGroup)||f.scanGroup.indexOf(k)<0) return;
+-  if(f.scanOpen){ f.scanOpen=null; }
+   f.scanKnow=f.scanKnow||{};
+-  if(!f.scanKnow[k]){
+-    f.scanKnow[k]=1;
+-    save(true);
+-    renderScan();
+-    return;
++  if(f.scanKnow[k]) return;
++  f.scanKnow[k]=1;
++  save(true);
++  scPaint(k);
++}
++
++function scanTileEl(w){
++  return document.querySelector('.scblock[data-scan="'+String(w||'')+'"]');
++}
++
++/* 只重画一个词块和计数，不整页重绘（手势才抓得准） */
++function scPaint(w){
++  const f=flow(), known=!(!(f.scanKnow||{})[w]);
++  const el=scanTileEl(w);
++  if(el){
++    el.classList.toggle('know',known);
++    let m=el.querySelector('.scm');
++    if(known && !m){
++      m=document.createElement('div');
++      m.className='scm';
++      m.textContent=briefText(getEntry(w));
++      el.appendChild(m);
++    }
++    if(!known && m && m.parentNode) m.parentNode.removeChild(m);
++  }
++  const mk=document.getElementById('scMarked');
++  if(mk){
++    let n=0;
++    (f.scanGroup||[]).forEach(function(x){ if((f.scanKnow||{})[x]) n++; });
++    mk.textContent=n;
+   }
+-  f.scanOpen=k;
++  fitScanWords();
++}
++
++function openScanCard(w){
++  const f=flow();
++  if(!Array.isArray(f.scanGroup)||f.scanGroup.indexOf(w)<0) return;
++  if(!getEntry(w)) return;
++  f.scanOpen=String(w);
+   save(true);
+@@ -737,8 +767,6 @@
+ 
+-/* 长按＝取消认识（不弹词卡，直接把这一格退回「未点」） */
+-let SCAN_PRESS={timer:null,w:'',x:0,y:0,mute:0};
+-function scanPressStop(){
+-  if(SCAN_PRESS.timer){ clearTimeout(SCAN_PRESS.timer); SCAN_PRESS.timer=null; }
+-}
+-function scanUnmark(w){
++/* 手势：单击＝认识，长按＝开词卡，双击＝取消认识 */
++let SCAN_G={w:'',lp:null,long:false,x:0,y:0,lastT:0,lastW:''};
++
++function scUnmark(w){
+   const f=flow(), k=String(w||'');
+@@ -748,4 +776,4 @@
+   save(true);
+-  renderScan();
+-  try{ if(navigator.vibrate) navigator.vibrate(18); }catch(e){}
++  scPaint(k);
++  try{ if(navigator.vibrate) navigator.vibrate(16); }catch(e){}
+   toast('已取消认识：'+k);
+@@ -753,28 +781,53 @@
+ }
+-function scanPressStart(ev,w){
+-  scanPressStop();
+-  SCAN_PRESS.w=w;
+-  SCAN_PRESS.x=Number(ev.clientX)||0;
+-  SCAN_PRESS.y=Number(ev.clientY)||0;
+-  SCAN_PRESS.timer=setTimeout(function(){
+-    SCAN_PRESS.timer=null;
+-    SCAN_PRESS.mute=Date.now()+900;          /* 长按结束后紧跟的那次 click 不再算「点一下」 */
+-    scanUnmark(w);
+-  },520);
+-}
+-function scanPressBind(){
+-  if(SCAN_PRESS.bind) return;
+-  SCAN_PRESS.bind=1;
+-  document.addEventListener('pointerdown',function(ev){
+-    const t=(ev.target&&ev.target.closest)?ev.target.closest('[data-scan]'):null;
+-    if(t) scanPressStart(ev,t.dataset.scan);
+-  },true);
+-  document.addEventListener('pointermove',function(ev){
+-    if(!SCAN_PRESS.timer) return;
+-    if(Math.abs((Number(ev.clientX)||0)-SCAN_PRESS.x)>12 || Math.abs((Number(ev.clientY)||0)-SCAN_PRESS.y)>12) scanPressStop();
+-  },true);
+-  document.addEventListener('pointerup',scanPressStop,true);
+-  document.addEventListener('pointercancel',scanPressStop,true);
++
++function scanGeStop(){
++  if(SCAN_G.lp){ clearTimeout(SCAN_G.lp); SCAN_G.lp=null; }
+ }
+ 
++document.addEventListener('pointerdown',function(ev){
++  const el=(ev.target&&ev.target.closest)?ev.target.closest('.scblock'):null;
++  if(!el) return;
++  if(document.querySelector('.scsheet')) return;
++  SCAN_G.w=el.dataset.scan||'';
++  SCAN_G.x=Number(ev.clientX)||0;
++  SCAN_G.y=Number(ev.clientY)||0;
++  SCAN_G.long=false;
++  scanGeStop();
++  SCAN_G.lp=setTimeout(function(){
++    SCAN_G.lp=null;
++    SCAN_G.long=true;
++    const w=SCAN_G.w;
++    SCAN_G.w='';
++    if(w) openScanCard(w);
++  },480);
++},true);
++
++document.addEventListener('pointermove',function(ev){
++  if(!SCAN_G.w) return;
++  if(Math.abs((Number(ev.clientX)||0)-SCAN_G.x)>12 || Math.abs((Number(ev.clientY)||0)-SCAN_G.y)>12){
++    scanGeStop();
++    SCAN_G.w='';
++  }
++},true);
++
++document.addEventListener('pointerup',function(ev){
++  const w=SCAN_G.w;
++  scanGeStop();
++  SCAN_G.w='';
++  if(!w||SCAN_G.long) return;
++  const now=Date.now();
++  if(now-SCAN_G.lastT<340 && SCAN_G.lastW===w){
++    SCAN_G.lastT=0; SCAN_G.lastW='';
++    scUnmark(w);
++    return;
++  }
++  SCAN_G.lastT=now; SCAN_G.lastW=w;
++  tapScan(w);
++},true);
++
++/* 长按不要弹系统菜单 */
++document.addEventListener('contextmenu',function(ev){
++  if(ev.target.closest && ev.target.closest('.scblock')) ev.preventDefault();
++},true);
++
+ /* 换下一组：认识的、不认识的都丢回排期，隔几组再回来 */
+@@ -822,8 +875,2 @@
+ 
+-  const sc=ev.target.closest('[data-scan]');
+-  if(sc){
+-    if(Date.now()<SCAN_PRESS.mute){ return; }
+-    tapScan(sc.dataset.scan); return;
+-  }
+-
+   const pt=ev.target.closest('[data-point]');
+--- a/apk/AndroidManifest.xml
++++ b/apk/AndroidManifest.xml
+@@ -3,4 +3,4 @@
+     package="com.wordhse.flow"
+-    android:versionCode="99"
+-    android:versionName="6.11.17">
++    android:versionCode="100"
++    android:versionName="6.11.18">
+ 
+--- a/apk/build_apk.sh
++++ b/apk/build_apk.sh
+@@ -19,4 +19,4 @@
+ 
+-VERSION_CODE="${VERSION_CODE:-99}"
+-VERSION_NAME="${VERSION_NAME:-6.11.17}"
++VERSION_CODE="${VERSION_CODE:-100}"
++VERSION_NAME="${VERSION_NAME:-6.11.18}"
+ KS="${KEYSTORE:-debug.keystore}"
