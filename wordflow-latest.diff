@@ -1,0 +1,86 @@
+--- a/src/part1_head.html
++++ b/src/part1_head.html
+@@ -1707,2 +1707,6 @@
+ .ptcount b{font-family:'Noto Serif SC',serif;font-size:17px;color:#f2cf8e;letter-spacing:.02em}
++.ptrest{display:block;font-size:9.5px;color:#8f7a5f;letter-spacing:.03em;padding-top:3px}
++.ptdone{grid-column:1 / -1;padding:34px 6px 0;text-align:center}
++.ptdone h2{font-family:'Noto Serif SC',serif;font-size:19px;font-weight:700;color:#f2cf8e;letter-spacing:.12em;margin:0 0 10px}
++.ptdone p{font-size:11px;color:#8d765b;line-height:1.95;margin:0}
+ .pthint{flex:0 0 auto;font-size:10.5px;line-height:1.55;color:#8f7a5f;letter-spacing:.02em;padding:0 3px 8px;border-bottom:1px solid rgba(229,176,106,.1);margin-bottom:8px}
+--- a/src/part5_app.js.html
++++ b/src/part5_app.js.html
+@@ -166,2 +166,14 @@
+ }
++/* 词库里还有多少词没点（和点词页的选词条件一致） */
++function pointLeft(){
++  const f=flow(), list=poolList(); let n=0;
++  for(let i=0;i<list.length;i++){
++    const w=list[i];
++    if(!w||isNumWord(w)||!getEntry(w)) continue;
++    if(f.ms[w]||isHeld(w)) continue;
++    if(f.ban[w]&&f.ban[w]>Date.now()) continue;
++    n++;
++  }
++  return n;
++}
+ function buildPointGroup(n){
+@@ -178,13 +190,4 @@
+     if(f.ban[w]&&f.ban[w]>Date.now()) continue;
+-    if(FEED.cur&&w===FEED.cur) continue;
+     seen.add(w); group.push(w);
+   }
+-  /* 极端情况：可选词不足，用池里其它非数字词补齐 */
+-  if(group.length<need){
+-    for(let i=0;i<list.length&&group.length<need;i++){
+-      const w=list[i];
+-      if(!w||seen.has(w)||isNumWord(w)||!getEntry(w)) continue;
+-      seen.add(w); group.push(w);
+-    }
+-  }
+   f.pointIdx=idx;
+@@ -336,7 +339,8 @@
+ function renderPoint(){
+-  const f=flow(), group=f.pointGroup||[], n=pointMarkedCount(), lay=pointLayout();
++  const f=flow(), group=f.pointGroup||[], n=pointMarkedCount(), lay=pointLayout(), left=pointLeft();
+   let h='<div class="ptpage" style="--ptc:'+lay.cols+'">';
+   h+='<div class="pthead">'+
+-      '<div class="ptbrand"><div class="mark"></div><h1>点词</h1><b>'+group.length+' WORDS</b></div>'+
+-      '<div class="ptcount"><b id="ptMarked">'+n+'</b> / '+group.length+' 已掌握</div>'+
++      '<div class="ptbrand"><div class="mark"></div><h1>点词</h1><b>'+(group.length?(group.length+' WORDS'):'ALL DONE')+'</b></div>'+
++      '<div class="ptcount">'+(group.length?('<b id="ptMarked">'+n+'</b> / '+group.length+' 已掌握'):('<b>'+Object.keys(f.ms).length+'</b> 词已掌握'))+
++        '<div class="ptrest">'+(left>0?('词库还剩 '+left+' 词没点'):'词库的词都点完了')+'</div></div>'+
+     '</div>';
+@@ -345,3 +349,9 @@
+   if(!group.length){
+-    h+='<div class="ptempty">词池里暂时没有可点的词。</div>';
++    if(left===0){
++      h+='<div class="ptdone"><h2>词库的词点完了</h2>'+
++          '<p>整个词库都点过一遍，已经没有没点的词了。<br>已掌握 '+Object.keys(f.ms).length+' 词'+
++          (pointUndo?' · 想回上一组点「撤销刷新」':'')+'。</p></div>';
++    }else{
++      h+='<div class="ptempty">词池里暂时没有可点的词。</div>';
++    }
+   }else{
+@@ -361,3 +371,3 @@
+       (canUndo?'<button class="ptundo" data-act="pointUndo">撤销刷新</button>':'')+
+-      '<button class="ptnew" data-act="pointNew">刷新 · 换一组 '+group.length+' 词</button></div>';
++      (group.length?('<button class="ptnew" data-act="pointNew">刷新 · 换一组 '+group.length+' 词</button>'):'')+'</div>';
+   h+='</div>';
+--- a/apk/AndroidManifest.xml
++++ b/apk/AndroidManifest.xml
+@@ -3,4 +3,4 @@
+     package="com.wordhse.flow"
+-    android:versionCode="94"
+-    android:versionName="6.11.12">
++    android:versionCode="95"
++    android:versionName="6.11.13">
+ 
+--- a/apk/build_apk.sh
++++ b/apk/build_apk.sh
+@@ -19,4 +19,4 @@
+ 
+-VERSION_CODE="${VERSION_CODE:-94}"
+-VERSION_NAME="${VERSION_NAME:-6.11.12}"
++VERSION_CODE="${VERSION_CODE:-95}"
++VERSION_NAME="${VERSION_NAME:-6.11.13}"
+ KS="${KEYSTORE:-debug.keystore}"
