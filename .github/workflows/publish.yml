@@ -1,4 +1,4 @@
-# publish-v27 - version comes from AndroidManifest, patch is always wordflow-latest.diff
+# publish-v29  version comes from AndroidManifest, patch is always wordflow-latest.diff
 name: publish-wordflow
 
 on:
@@ -23,6 +23,7 @@ jobs:
         run: |
           set -e
           if [ -f wordflow-latest.diff ]; then git apply --whitespace=nowarn wordflow-latest.diff; fi
+          if ls apply_*.py >/dev/null 2>&1; then for f in apply_*.py; do python3 "$f"; done; fi
           CODE=$(sed -n 's/.*android:versionCode="\([0-9]*\)".*/\1/p' apk/AndroidManifest.xml | head -1)
           NAME=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' apk/AndroidManifest.xml | head -1)
           test -n "$CODE"
@@ -83,7 +84,7 @@ jobs:
       - name: Sync tree
         run: |
           set -e
-          rm -f wordflow-*.apk wordflow-latest.diff release-notes.md
+          rm -f wordflow-*.apk wordflow-latest.diff release-notes.md apply_*.py
           git config user.name "wordflow-bot"
           git config user.email "wordflow-bot@users.noreply.github.com"
           git add -A
