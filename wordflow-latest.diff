@@ -1,64 +1,3 @@
---- a/src/part1_head.html
-+++ b/src/part1_head.html
-@@ -1713,2 +1713,37 @@
- .pthint em{font-style:normal;color:#cdb08a}
-+/* ================= 扫词页 ================= */
-+.scblock{
-+  position:relative;min-height:0;padding:5px 5px;border-radius:11px;
-+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
-+  border:1px solid rgba(229,176,106,.15);
-+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-+  cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
-+  transition:transform .12s ease,background .18s ease,border-color .18s ease,box-shadow .18s ease;
-+}
-+.scblock:active{transform:scale(.975)}
-+.scblock .scw{font-family:'Noto Serif SC',serif;font-size:16.5px;font-weight:600;color:#f2e0c1;white-space:nowrap;line-height:1.3;max-width:100%;overflow:hidden;text-align:center}
-+.scblock .scm{font-size:9px;line-height:1.28;color:#7b6750;text-align:center;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-+.scblock.know{
-+  background:linear-gradient(155deg,#ffe7a8,#f3cb7c 55%,#dfae58);
-+  border-color:#f6d894;
-+  box-shadow:0 10px 22px -16px rgba(0,0,0,.75),0 0 16px -9px rgba(255,204,110,.6);
-+}
-+.scblock.know .scw{color:#4b2c08}
-+.scblock.know .scm{color:#7a5522}
-+.scblock.know::after{content:'✓';position:absolute;right:5px;top:4px;font-size:9px;line-height:1;color:#4b2c08;background:rgba(59,36,8,.14);border-radius:50%;width:12px;height:12px;display:flex;align-items:center;justify-content:center}
-+.scbar-b{display:flex;gap:7px;align-items:center}
-+.scsheet{
-+  position:fixed;inset:0;z-index:70;overflow:auto;
-+  background:rgba(8,6,4,.88);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);
-+  padding:calc(env(safe-area-inset-top) + 16px) 14px calc(env(safe-area-inset-bottom) + 30px);
-+}
-+.scsheet-in{
-+  max-width:432px;margin:0 auto;border-radius:20px;padding:14px 16px 20px;
-+  background:linear-gradient(175deg,rgba(30,23,16,.99),rgba(18,14,10,.99));
-+  border:1px solid rgba(229,176,106,.3);
-+  box-shadow:0 26px 52px -20px rgba(0,0,0,.9);
-+}
-+.scbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;padding-bottom:8px;border-bottom:1px solid rgba(229,176,106,.14)}
-+.scbar span{font-family:'Noto Serif SC',serif;font-size:11px;letter-spacing:.18em;color:#a88b66}
-+.scbar button{border:1px solid rgba(229,176,106,.34);background:rgba(255,255,255,.06);color:#e7d3b0;border-radius:9px;padding:5px 12px;font-size:11.5px}
- .ptgrid{
---- a/src/part2_body.html
-+++ b/src/part2_body.html
-@@ -8,2 +8,6 @@
-     </div>
-+    <div class="tab" data-tab="scan">
-+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 12S6.2 5.6 12 5.6 21.4 12 21.4 12 17.8 18.4 12 18.4 2.6 12Z"/><circle cx="12" cy="12" r="2.9"/></svg>
-+      <span>扫词</span>
-+    </div>
-     <div class="tab" data-tab="point">
---- a/src/part4_feed.js.html
-+++ b/src/part4_feed.js.html
-@@ -29,2 +29,9 @@
-   if(!f.pointSeen||typeof f.pointSeen!=='object') f.pointSeen={};
-+  if(!Array.isArray(f.scanGroup)) f.scanGroup=[];
-+  if(!f.scanKnow||typeof f.scanKnow!=='object') f.scanKnow={};
-+  if(typeof f.scanIdx!=='number') f.scanIdx=0;
-+  if(typeof f.scanN!=='number') f.scanN=0;
-+  if(typeof f.scanG!=='number') f.scanG=0;
-+  if(!Array.isArray(f.scanPend)) f.scanPend=[];
-+  if(f.scanOpen===undefined) f.scanOpen=null;
-   if(typeof f.badgeN!=='number') f.badgeN=f.badge300?Math.max(1,Math.floor((f.best||0)/300)):0;
 --- a/src/part5_app.js.html
 +++ b/src/part5_app.js.html
 @@ -15,2 +15,3 @@
@@ -292,8 +231,8 @@
 +++ b/apk/AndroidManifest.xml
 @@ -3,4 +3,4 @@
      package="com.wordhse.flow"
--    android:versionCode="96"
--    android:versionName="6.11.14">
+-    android:versionCode="97"
+-    android:versionName="6.11.15">
 +    android:versionCode="98"
 +    android:versionName="6.11.16">
  
@@ -301,8 +240,8 @@
 +++ b/apk/build_apk.sh
 @@ -19,4 +19,4 @@
  
--VERSION_CODE="${VERSION_CODE:-96}"
--VERSION_NAME="${VERSION_NAME:-6.11.14}"
+-VERSION_CODE="${VERSION_CODE:-97}"
+-VERSION_NAME="${VERSION_NAME:-6.11.15}"
 +VERSION_CODE="${VERSION_CODE:-98}"
 +VERSION_NAME="${VERSION_NAME:-6.11.16}"
  KS="${KEYSTORE:-debug.keystore}"
