@@ -1391,8 +1391,18 @@ body.reading .fnextword{position:static;display:block;text-align:center;font-siz
   border:1px solid rgba(240,196,101,.26);background:rgba(240,196,101,.05);color:#c6ab84;
   font-size:10px;letter-spacing:.06em;line-height:1;white-space:nowrap}
 .fh-day b{font-weight:600;color:#f0c465;font-size:11px;letter-spacing:0}
+.fh-rv{flex:0 0 auto;display:flex;align-items:center;gap:4px;height:26px;padding:0 9px;border-radius:99px;
+  border:1px solid rgba(150,190,225,.30);background:rgba(150,190,225,.06);color:#b7cfe4;
+  font-size:10px;letter-spacing:.04em;line-height:1;white-space:nowrap}
+.fh-rv b{color:#e2f1ff;font-weight:600;font-size:11px;letter-spacing:0}
+.fh-rv i{font-style:normal;color:#8ea7bd}
 .fh-day.hot{border-color:rgba(240,196,101,.55);background:rgba(240,196,101,.13);color:#f6dfb6}
 /* 复习：两种方式 */
+.rvhead{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 2px}
+.rvcount{display:flex;align-items:baseline;gap:3px;white-space:nowrap}
+.rvcount b{font-family:'Noto Serif SC',serif;font-size:17px;color:#f2cf8e;letter-spacing:.02em;line-height:1}
+.rvcount i{font-style:normal;font-size:10px;color:#b49b7a}
+.rvhint{flex:0 0 auto;font-size:9.5px;line-height:1.6;color:#8f7a5f;letter-spacing:.03em;padding:5px 2px 9px}
 .rvmodes{display:flex;gap:8px;margin:0 0 9px}
 .rvm{flex:1;height:34px;border-radius:11px;font-family:inherit;font-size:12px;letter-spacing:.06em;
   color:#c8ae86;background:rgba(240,196,101,.05);border:1px solid rgba(229,176,106,.26);cursor:pointer;
@@ -3942,6 +3952,10 @@ function applyRate(w,v,opt){
     dropHold(w);
     f.combo++; f.day.right++;
   }
+  if(S.review){
+    const rv=FEED.rv||(FEED.rv={n:0,k:0,f:0});
+    rv.n++; if(v===1) rv.k++; else if(v===-1) rv.f++;
+  }
   if(first) f.day.new++;
   recordAnswer(w,v,gapMs,gapCards,s,now);
   f.day.n++;
@@ -4159,9 +4173,15 @@ function hudHTML(){
   const last=medalDef(medalNums().slice(-1)[0]||0);
   return '<div class="fhead">'+
     '<div class="fh-brand"><span class="fh-logo"></span><span class="t">'+(S.review?'复习':'词流')+'</span><i>'+(S.review?'REVIEW':'CET-4+')+'</i></div>'+
-    (bn>0?'<div class="fh-medal" id="hudMedal" title="'+(last?esc('勋章 · '+last.name):'连击勋章')+' ×'+bn+'">'+MEDAL+'<span class="fn" id="hudMedalN">×'+bn+'</span></div>':'')+
-    '<div class="fh-day'+(hudDayN()>0?' hot':'')+'" id="hudDay" title="今天新掌握的词数">今日<b>+'+hudDayN()+'</b></div>'+
-    '<div class="fh-spacer"></div>'+
+    (S.review?(
+      '<div class="fh-rv"><b>'+(Number((FEED.rv||{}).n)||0)+'</b><i>词 · 认得 '+(Number((FEED.rv||{}).k)||0)+' · 忘掉 '+(Number((FEED.rv||{}).f)||0)+'</i></div>'+
+      '<div class="fh-spacer"></div>'+
+      '<div class="fh-day" id="hudRvLeft" title="复习池里还剩多少已经掌握的词">复习池<b>'+Object.keys(f.ms||{}).length+'</b></div>'
+    ):(
+      (bn>0?'<div class="fh-medal" id="hudMedal" title="'+(last?esc('勋章 · '+last.name):'连击勋章')+' ×'+bn+'">'+MEDAL+'<span class="fn" id="hudMedalN">×'+bn+'</span></div>':'')+
+      '<div class="fh-day'+(hudDayN()>0?' hot':'')+'" id="hudDay" title="今天新掌握的词数">今日<b>+'+hudDayN()+'</b></div>'+
+      '<div class="fh-spacer"></div>'
+    ))+
   '</div>';
 }
 function renderFeed(){
@@ -5194,6 +5214,24 @@ function updateRun(){
   refreshHudDay();
   const box=document.getElementById('frun'); if(!box) return;
   const f=flow(), combo=FEED.runN||0, tier=runTier(combo);
+  if(S.review){
+    /* 复习有自己的进度：本轮过了多少词、认得／忘掉多少、复习池还剩多少 */
+    const rv=FEED.rv||{n:0,k:0,f:0};
+    const num=document.getElementById('frNum'); if(num) num.textContent=rv.n;
+    const nm=document.getElementById('frName');
+    if(nm){ nm.textContent='复习'; nm.style.fontSize=''; nm.style.letterSpacing=''; }
+    const bar=document.getElementById('frBar');
+    if(bar) bar.style.width=(rv.n?Math.round(rv.k/rv.n*100):0)+'%';
+    box.style.setProperty('--tc','#a9c6dc');
+    box.className='frun t0'+(box.classList.contains('tight')?' tight':'');
+    const hint=document.getElementById('frHint');
+    if(hint) hint.textContent='复习 · 认得 '+rv.k+' · 忘掉 '+rv.f+' · 复习池 '+Object.keys(f.ms||{}).length+' 词';
+    const rvb=document.querySelector('.fh-rv');
+    if(rvb) rvb.innerHTML='<b>'+rv.n+'</b><i>词 · 认得 '+rv.k+' · 忘掉 '+rv.f+'</i>';
+    const rvl=document.getElementById('hudRvLeft');
+    if(rvl) rvl.innerHTML='复习池<b>'+Object.keys(f.ms||{}).length+'</b>';
+    return;
+  }
   const T=tierDef(tier), nxt=tierDef(tier+1);
   box.style.setProperty('--tc',T.color||'#e9c896');
   const num=document.getElementById('frNum'); if(num) num.textContent=combo;
@@ -6372,6 +6410,7 @@ function startFeedReview(){
   const pool=Object.keys(f.ms||{}).filter(function(w){ return getEntry(w)&&!isNumWord(w); });
   if(!pool.length){ toast('还没有已掌握的词 · 先去刷词'); return; }
   S.review=1;
+  FEED.rv={n:0,k:0,f:0};
   FEED.reviewSeen=[]; FEED.cur=null; FEED.chain=[]; FEED.relTag='';
   FEED.revealed=false; FEED.pending=0; FEED.mastered=null; FEED.busy=false;
   goTab('feed');
@@ -6422,11 +6461,11 @@ function renderScan(){
   let n=0; g.forEach(function(w){ if(know[w]) n++; });
   const lay=pointLayout();
   let h='<div class="ptpage" style="--ptc:'+lay.cols+'">';
-  h+='<div class="pthead">'+
+  h+='<div class="rvhead">'+
       '<div class="ptbrand"><div class="mark"></div><h1>复习</h1><b>'+(total||0)+' WORDS</b></div>'+
-      '<div class="ptcount"><b id="scMarked">'+n+'</b> / '+total+' 还记得'+
-        '<div class="ptrest">复习池 '+Object.keys(f.ms||{}).length+' 词 · 点一下＝还记得 · 再点＝取消 · 长按看词卡</div></div>'+
-    '</div>';
+      '<div class="rvcount"><b id="scMarked">'+n+'</b><i>/ '+total+' 还记得</i></div>'+
+    '</div>'+
+    '<div class="rvhint">复习池 '+Object.keys(f.ms||{}).length+' 词 · 点一下＝还记得 · 再点＝取消 · 长按看词卡</div>';
   h+='<div class="rvmodes">'+
      '<button class="rvm on" data-act="rvscan">扫词复习</button>'+
      '<button class="rvm'+(S.review?' on':'')+'" data-act="rvfeed">刷词复习</button>'+

@@ -935,6 +935,10 @@ function applyRate(w,v,opt){
     dropHold(w);
     f.combo++; f.day.right++;
   }
+  if(S.review){
+    const rv=FEED.rv||(FEED.rv={n:0,k:0,f:0});
+    rv.n++; if(v===1) rv.k++; else if(v===-1) rv.f++;
+  }
   if(first) f.day.new++;
   recordAnswer(w,v,gapMs,gapCards,s,now);
   f.day.n++;
@@ -1152,9 +1156,15 @@ function hudHTML(){
   const last=medalDef(medalNums().slice(-1)[0]||0);
   return '<div class="fhead">'+
     '<div class="fh-brand"><span class="fh-logo"></span><span class="t">'+(S.review?'复习':'词流')+'</span><i>'+(S.review?'REVIEW':'CET-4+')+'</i></div>'+
-    (bn>0?'<div class="fh-medal" id="hudMedal" title="'+(last?esc('勋章 · '+last.name):'连击勋章')+' ×'+bn+'">'+MEDAL+'<span class="fn" id="hudMedalN">×'+bn+'</span></div>':'')+
-    '<div class="fh-day'+(hudDayN()>0?' hot':'')+'" id="hudDay" title="今天新掌握的词数">今日<b>+'+hudDayN()+'</b></div>'+
-    '<div class="fh-spacer"></div>'+
+    (S.review?(
+      '<div class="fh-rv"><b>'+(Number((FEED.rv||{}).n)||0)+'</b><i>词 · 认得 '+(Number((FEED.rv||{}).k)||0)+' · 忘掉 '+(Number((FEED.rv||{}).f)||0)+'</i></div>'+
+      '<div class="fh-spacer"></div>'+
+      '<div class="fh-day" id="hudRvLeft" title="复习池里还剩多少已经掌握的词">复习池<b>'+Object.keys(f.ms||{}).length+'</b></div>'
+    ):(
+      (bn>0?'<div class="fh-medal" id="hudMedal" title="'+(last?esc('勋章 · '+last.name):'连击勋章')+' ×'+bn+'">'+MEDAL+'<span class="fn" id="hudMedalN">×'+bn+'</span></div>':'')+
+      '<div class="fh-day'+(hudDayN()>0?' hot':'')+'" id="hudDay" title="今天新掌握的词数">今日<b>+'+hudDayN()+'</b></div>'+
+      '<div class="fh-spacer"></div>'
+    ))+
   '</div>';
 }
 function renderFeed(){
@@ -2187,6 +2197,24 @@ function updateRun(){
   refreshHudDay();
   const box=document.getElementById('frun'); if(!box) return;
   const f=flow(), combo=FEED.runN||0, tier=runTier(combo);
+  if(S.review){
+    /* 复习有自己的进度：本轮过了多少词、认得／忘掉多少、复习池还剩多少 */
+    const rv=FEED.rv||{n:0,k:0,f:0};
+    const num=document.getElementById('frNum'); if(num) num.textContent=rv.n;
+    const nm=document.getElementById('frName');
+    if(nm){ nm.textContent='复习'; nm.style.fontSize=''; nm.style.letterSpacing=''; }
+    const bar=document.getElementById('frBar');
+    if(bar) bar.style.width=(rv.n?Math.round(rv.k/rv.n*100):0)+'%';
+    box.style.setProperty('--tc','#a9c6dc');
+    box.className='frun t0'+(box.classList.contains('tight')?' tight':'');
+    const hint=document.getElementById('frHint');
+    if(hint) hint.textContent='复习 · 认得 '+rv.k+' · 忘掉 '+rv.f+' · 复习池 '+Object.keys(f.ms||{}).length+' 词';
+    const rvb=document.querySelector('.fh-rv');
+    if(rvb) rvb.innerHTML='<b>'+rv.n+'</b><i>词 · 认得 '+rv.k+' · 忘掉 '+rv.f+'</i>';
+    const rvl=document.getElementById('hudRvLeft');
+    if(rvl) rvl.innerHTML='复习池<b>'+Object.keys(f.ms||{}).length+'</b>';
+    return;
+  }
   const T=tierDef(tier), nxt=tierDef(tier+1);
   box.style.setProperty('--tc',T.color||'#e9c896');
   const num=document.getElementById('frNum'); if(num) num.textContent=combo;

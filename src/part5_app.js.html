@@ -614,6 +614,7 @@ function startFeedReview(){
   const pool=Object.keys(f.ms||{}).filter(function(w){ return getEntry(w)&&!isNumWord(w); });
   if(!pool.length){ toast('还没有已掌握的词 · 先去刷词'); return; }
   S.review=1;
+  FEED.rv={n:0,k:0,f:0};
   FEED.reviewSeen=[]; FEED.cur=null; FEED.chain=[]; FEED.relTag='';
   FEED.revealed=false; FEED.pending=0; FEED.mastered=null; FEED.busy=false;
   goTab('feed');
@@ -664,11 +665,11 @@ function renderScan(){
   let n=0; g.forEach(function(w){ if(know[w]) n++; });
   const lay=pointLayout();
   let h='<div class="ptpage" style="--ptc:'+lay.cols+'">';
-  h+='<div class="pthead">'+
+  h+='<div class="rvhead">'+
       '<div class="ptbrand"><div class="mark"></div><h1>复习</h1><b>'+(total||0)+' WORDS</b></div>'+
-      '<div class="ptcount"><b id="scMarked">'+n+'</b> / '+total+' 还记得'+
-        '<div class="ptrest">复习池 '+Object.keys(f.ms||{}).length+' 词 · 点一下＝还记得 · 再点＝取消 · 长按看词卡</div></div>'+
-    '</div>';
+      '<div class="rvcount"><b id="scMarked">'+n+'</b><i>/ '+total+' 还记得</i></div>'+
+    '</div>'+
+    '<div class="rvhint">复习池 '+Object.keys(f.ms||{}).length+' 词 · 点一下＝还记得 · 再点＝取消 · 长按看词卡</div>';
   h+='<div class="rvmodes">'+
      '<button class="rvm on" data-act="rvscan">扫词复习</button>'+
      '<button class="rvm'+(S.review?' on':'')+'" data-act="rvfeed">刷词复习</button>'+
