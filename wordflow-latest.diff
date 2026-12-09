@@ -1,0 +1,18 @@
+--- a/apk/AndroidManifest.xml
++++ b/apk/AndroidManifest.xml
+@@ -3,4 +3,4 @@
+     package="com.wordhse.flow"
+-    android:versionCode="103"
+-    android:versionName="6.11.21">
++    android:versionCode="104"
++    android:versionName="6.11.22">
+ 
+--- a/apk/build_apk.sh
++++ b/apk/build_apk.sh
+@@ -19,4 +19,4 @@
+ 
+-VERSION_CODE="${VERSION_CODE:-103}"
+-VERSION_NAME="${VERSION_NAME:-6.11.21}"
++VERSION_CODE="${VERSION_CODE:-104}"
++VERSION_NAME="${VERSION_NAME:-6.11.22}"
+ KS="${KEYSTORE:-debug.keystore}"
