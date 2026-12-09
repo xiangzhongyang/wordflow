@@ -1,0 +1,45 @@
+     '</div>';
++  h+='<div class="rvmodes">'+
++     '<button class="rvm on" data-act="rvscan">扫词复习</button>'+
++     '<button class="rvm'+(S.review?' on':'')+'" data-act="rvfeed">刷词复习</button>'+
++   '</div>';
+   h+='<div class="ptgrid" id="scgrid" style="grid-template-columns:repeat('+lay.cols+',minmax(0,1fr))">';
+   if(!total){
+-    h+='<div class="ptempty">词池里暂时没有可扫的词。</div>';
++    h+='<div class="ptempty">暂时没有到期的复习词。</div>';
+   }else{
+@@ -864,3 +871,9 @@
+   const tab=ev.target.closest('[data-tab]');
+-  if(tab){ goTab(tab.dataset.tab); return; }
++  if(tab){
++    const t=tab.dataset.tab;
++    /* 从复习（刷词复习）回刷词：直接回到正常出词 */
++    if(t==='scan'&&S.review) S.review=0;
++    if(t==='feed'&&S.review){ S.review=0; FEED.reviewSeen=[]; FEED.cur=null; FEED.revealed=false; }
++    goTab(t); return;
++  }
+ 
+@@ -915,2 +928,5 @@
+     case 'scanNext': scanNext(); break;
++    case 'rvscan': { S.review=0; renderScan(); break; }
++    case 'rvfeed': startFeedReview(); break;
++    case 'rate': openRateSheet(); break;
+     case 'scanUnknow': {
+--- a/apk/AndroidManifest.xml
++++ b/apk/AndroidManifest.xml
+@@ -3,4 +3,4 @@
+     package="com.wordhse.flow"
+-    android:versionCode="103"
+-    android:versionName="6.11.21">
++    android:versionCode="104"
++    android:versionName="6.11.22">
+ 
+--- a/apk/build_apk.sh
++++ b/apk/build_apk.sh
+@@ -19,4 +19,4 @@
+ 
+-VERSION_CODE="${VERSION_CODE:-103}"
+-VERSION_NAME="${VERSION_NAME:-6.11.21}"
++VERSION_CODE="${VERSION_CODE:-104}"
++VERSION_NAME="${VERSION_NAME:-6.11.22}"
+ KS="${KEYSTORE:-debug.keystore}"
