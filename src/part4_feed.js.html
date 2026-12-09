@@ -149,6 +149,8 @@ function flow(){
     });
   }
   if(!f.days||typeof f.days!=='object') f.days={};
+  if(!f.tsec||typeof f.tsec!=='object') f.tsec={};
+  if(typeof f.lastAct!=='number') f.lastAct=0;
   if(typeof f.combo!=='number') f.combo=0;
   if(typeof f.runN!=='number') f.runN=0;
   if(typeof f.runAt!=='number') f.runAt=0;
@@ -849,6 +851,7 @@ function nearSchedule(w,at){
   }
 }
 function applyRate(w,v,opt){
+  actTick();
   const f=flow(), s=sch(w), now=Date.now();
   const first=!s.seen;
   const gapMs=s.last?Math.max(0,now-s.last):0;
@@ -1143,6 +1146,74 @@ function nearHTML(e){
 }
 function nextPreviewHTML(){ return ''; }
 
+/* ---------- 速率 ---------- */
+/* 每答一张记一次「在学习」的时间；两次操作隔超过 10 分钟算走神，不计入 */
+function actTick(){
+  try{
+    const f=flow(), k=todayKey(), now=Date.now();
+    if(!f.tsec||typeof f.tsec!=='object') f.tsec={};
+    if(!(Number(f.tsec[k])>=0)) f.tsec[k]=0;
+    const last=Number(f.lastAct)||0;
+    if(last){
+      const d=(now-last)/1000;
+      if(d>0&&d<600) f.tsec[k]=(Number(f.tsec[k])||0)+d;
+    }
+    f.lastAct=now;
+  }catch(e){}
+}
+function rateStats(){
+  const f=flow(), t=todayKey(), keys=[];
+  for(let i=0;i<7;i++){
+    const d=new Date(); d.setDate(d.getDate()-i); keys.push(KEY(d));
+  }
+  const md=f.mdays||{}, ts=f.tsec||{};
+  let m7=0,s7=0,activeDays=0;
+  keys.forEach(function(k){
+    const m=Number(md[k])||0, ss=Number(ts[k])||0;
+    m7+=m; s7+=ss; if(m>0) activeDays++;
+  });
+  let mAll=0,sAll=0;
+  Object.keys(md).forEach(function(k){ mAll+=Number(md[k])||0; });
+  Object.keys(ts).forEach(function(k){ sAll+=Number(ts[k])||0; });
+  const pool=(poolList()||[]).length||DICT_SIZE;
+  const ms=Object.keys(f.ms||{}).length;
+  const left=Math.max(0,pool-ms);
+  const useM=(m7>0?m7:mAll), useS=(m7>0?s7:sAll);
+  const secPer=useM>0&&useS>0?useS/useM:0;
+  const perHour=secPer>0?3600/secPer:0;
+  const perDay=activeDays>0?m7/activeDays:0;
+  return {m7:m7,s7:s7,mAll:mAll,sAll:sAll,secPer:secPer,perHour:perHour,perDay:perDay,
+    activeDays:activeDays,left:left,pool:pool,ms:ms,
+    hoursLeft:secPer>0?left*secPer/3600:0,
+    daysLeft:perDay>0?left/perDay:0,
+    todayM:Number(md[t])||0,todayS:Number(ts[t])||0};
+}
+function fmtDur(sec){
+  sec=Math.round(Number(sec)||0);
+  if(sec<60) return sec+' 秒';
+  const mm=Math.floor(sec/60), ss=sec%60;
+  if(mm<60) return mm+' 分'+(ss?(' '+ss+' 秒'):'');
+  const h=Math.floor(mm/60), m2=mm%60;
+  return h+' 小时'+(m2?(' '+m2+' 分'):'');
+}
+function openRateSheet(){
+  const r=rateStats();
+  let h='<div class="ratebox">';
+  if(!r.ms){
+    h+='<div class="rrow"><i>还没有数据</i><b>先刷几张卡</b></div></div>';
+    openSheet('速率',h); return;
+  }
+  h+='<div class="rrow"><i>掌握一个词</i><b>'+(r.secPer>0?('约 '+fmtDur(r.secPer)):'还不够算')+'</b></div>';
+  h+='<div class="rrow"><i>当前速率</i><b>'+(r.perHour>0?('约 '+Math.round(r.perHour)+' 词 / 小时'):'—')+'</b></div>';
+  if(r.m7>0) h+='<div class="rrow"><i>最近 7 天</i><b>掌握 '+r.m7+' 词 · 投入 '+(r.s7>0?fmtDur(r.s7):'—')+'</b></div>';
+  h+='<div class="rrow"><i>今天</i><b>掌握 '+r.todayM+' 词'+(r.todayS>0?(' · 投入 '+fmtDur(r.todayS)):'')+'</b></div>';
+  h+='<div class="rrow"><i>还没掌握</i><b>'+r.left+' / '+r.pool+' 词</b></div>';
+  h+='<div class="rrow hi"><i>照这个速度清空</i><b>'+(r.hoursLeft>0?('约 '+fmtDur(r.hoursLeft*3600)):'—')+'</b></div>';
+  if(r.perDay>0) h+='<div class="rrow hi"><i>按你每天 '+Math.round(r.perDay)+' 词的节奏</i><b>约 '+Math.ceil(r.daysLeft)+' 天</b></div>';
+  h+='</div><p class="ratehint">只算真在答题的时间：两张卡之间隔超过 10 分钟不算。速率取最近 7 天的数据；7 天里没记录就用全部记录。</p>';
+  openSheet('速率',h);
+}
+
 /* ---------- 页面 ---------- */
 function badgeCount(){ return medalCount(); }
 function hudHTML(){
@@ -1155,10 +1226,8 @@ function hudHTML(){
     (bn>0?'<div class="fh-medal" id="hudMedal" title="'+(last?esc('勋章 · '+last.name):'连击勋章')+' ×'+bn+'">'+MEDAL+'<span class="fn" id="hudMedalN">×'+bn+'</span></div>':'')+
     '<div class="fh-day'+(hudDayN()>0?' hot':'')+'" id="hudDay" title="今天新掌握的词数">今日<b>+'+hudDayN()+'</b></div>'+
     '<div class="fh-spacer"></div>'+
-    '<div class="fh-review'+(S.review?' on':'')+'" data-act="review" title="'+(S.review?'回到刷词':'复习很久没见、错过最多的词')+'">'+
-      (S.review
-        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H6M11 6l-6 6 6 6"/></svg><span>返回</span>'
-        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.2a8 8 0 1 1-2.6-5.6"/><path d="M20 4.2v5h-5"/></svg><span>复习</span>')+
+    '<div class="fh-rate" data-act="rate" title="查看刷词速率">'+
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.2 1.9"/></svg><span>速率</span>'+
     '</div>'+
   '</div>';
 }

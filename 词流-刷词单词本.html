@@ -1392,12 +1392,25 @@ body.reading .fnextword{position:static;display:block;text-align:center;font-siz
   font-size:10px;letter-spacing:.06em;line-height:1;white-space:nowrap}
 .fh-day b{font-weight:600;color:#f0c465;font-size:11px;letter-spacing:0}
 .fh-day.hot{border-color:rgba(240,196,101,.55);background:rgba(240,196,101,.13);color:#f6dfb6}
-.fh-review{flex:0 0 auto;display:flex;align-items:center;gap:4px;height:28px;padding:0 11px;border-radius:14px;
+.fh-rate{flex:0 0 auto;display:flex;align-items:center;gap:4px;height:28px;padding:0 11px;border-radius:14px;
   border:1px solid rgba(240,196,101,.30);background:rgba(240,196,101,.06);color:#e8c07a;
   font-size:11px;letter-spacing:.10em;line-height:1;cursor:pointer;user-select:none;
   -webkit-tap-highlight-color:transparent;transition:background .18s,border-color .18s,color .18s}
-.fh-review svg{width:13px;height:13px;display:block;opacity:.9}
-.fh-review.on{background:rgba(240,196,101,.15);border-color:rgba(240,196,101,.55);color:#ffe9bd}
+.fh-rate svg{width:13px;height:13px;display:block;opacity:.9}
+/* 速率面板 */
+.ratebox{margin:4px 0 12px}
+.rrow{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:11px 2px;
+  border-bottom:1px solid rgba(229,176,106,.10)}
+.rrow i{font-style:normal;font-size:11.5px;color:#a8916f;letter-spacing:.04em;white-space:nowrap}
+.rrow b{font-size:13px;color:#f2d9ab;font-weight:600;text-align:right;line-height:1.4}
+.rrow.hi b{color:#ffd98a}
+.ratehint{font-size:10px;line-height:1.75;color:#8b765c;letter-spacing:.02em;margin:0}
+/* 复习：两种方式 */
+.rvmodes{display:flex;gap:8px;margin:0 0 9px}
+.rvm{flex:1;height:34px;border-radius:11px;font-family:inherit;font-size:12px;letter-spacing:.06em;
+  color:#c8ae86;background:rgba(240,196,101,.05);border:1px solid rgba(229,176,106,.26);cursor:pointer;
+  -webkit-tap-highlight-color:transparent}
+.rvm.on{background:rgba(240,196,101,.16);border-color:rgba(240,196,101,.60);color:#ffe4b0;font-weight:600}
 .fpage.review .fh-brand .t{background:linear-gradient(180deg,#e9f2ff,#9fb8d8);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .fpage.review .fh-brand i{color:#8fa7c4;border-color:rgba(159,184,216,.28)}
 .fpage.review .fseen{color:#a9c0dd}
@@ -1991,7 +2004,7 @@ body.tf .bglayer .bsym{opacity:0!important;transition:opacity .3s ease}
     </div>
     <div class="tab" data-tab="scan">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 12S6.2 5.6 12 5.6 21.4 12 21.4 12 17.8 18.4 12 18.4 2.6 12Z"/><circle cx="12" cy="12" r="2.9"/></svg>
-      <span>扫词</span>
+      <span>复习</span>
     </div>
     <div class="tab" data-tab="point">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="3.2"/><path d="M8 12.2l2.7 2.7 5.6-6"/></svg>
@@ -3156,6 +3169,8 @@ function flow(){
     });
   }
   if(!f.days||typeof f.days!=='object') f.days={};
+  if(!f.tsec||typeof f.tsec!=='object') f.tsec={};
+  if(typeof f.lastAct!=='number') f.lastAct=0;
   if(typeof f.combo!=='number') f.combo=0;
   if(typeof f.runN!=='number') f.runN=0;
   if(typeof f.runAt!=='number') f.runAt=0;
@@ -3856,6 +3871,7 @@ function nearSchedule(w,at){
   }
 }
 function applyRate(w,v,opt){
+  actTick();
   const f=flow(), s=sch(w), now=Date.now();
   const first=!s.seen;
   const gapMs=s.last?Math.max(0,now-s.last):0;
@@ -4150,6 +4166,74 @@ function nearHTML(e){
 }
 function nextPreviewHTML(){ return ''; }
 
+/* ---------- 速率 ---------- */
+/* 每答一张记一次「在学习」的时间；两次操作隔超过 10 分钟算走神，不计入 */
+function actTick(){
+  try{
+    const f=flow(), k=todayKey(), now=Date.now();
+    if(!f.tsec||typeof f.tsec!=='object') f.tsec={};
+    if(!(Number(f.tsec[k])>=0)) f.tsec[k]=0;
+    const last=Number(f.lastAct)||0;
+    if(last){
+      const d=(now-last)/1000;
+      if(d>0&&d<600) f.tsec[k]=(Number(f.tsec[k])||0)+d;
+    }
+    f.lastAct=now;
+  }catch(e){}
+}
+function rateStats(){
+  const f=flow(), t=todayKey(), keys=[];
+  for(let i=0;i<7;i++){
+    const d=new Date(); d.setDate(d.getDate()-i); keys.push(KEY(d));
+  }
+  const md=f.mdays||{}, ts=f.tsec||{};
+  let m7=0,s7=0,activeDays=0;
+  keys.forEach(function(k){
+    const m=Number(md[k])||0, ss=Number(ts[k])||0;
+    m7+=m; s7+=ss; if(m>0) activeDays++;
+  });
+  let mAll=0,sAll=0;
+  Object.keys(md).forEach(function(k){ mAll+=Number(md[k])||0; });
+  Object.keys(ts).forEach(function(k){ sAll+=Number(ts[k])||0; });
+  const pool=(poolList()||[]).length||DICT_SIZE;
+  const ms=Object.keys(f.ms||{}).length;
+  const left=Math.max(0,pool-ms);
+  const useM=(m7>0?m7:mAll), useS=(m7>0?s7:sAll);
+  const secPer=useM>0&&useS>0?useS/useM:0;
+  const perHour=secPer>0?3600/secPer:0;
+  const perDay=activeDays>0?m7/activeDays:0;
+  return {m7:m7,s7:s7,mAll:mAll,sAll:sAll,secPer:secPer,perHour:perHour,perDay:perDay,
+    activeDays:activeDays,left:left,pool:pool,ms:ms,
+    hoursLeft:secPer>0?left*secPer/3600:0,
+    daysLeft:perDay>0?left/perDay:0,
+    todayM:Number(md[t])||0,todayS:Number(ts[t])||0};
+}
+function fmtDur(sec){
+  sec=Math.round(Number(sec)||0);
+  if(sec<60) return sec+' 秒';
+  const mm=Math.floor(sec/60), ss=sec%60;
+  if(mm<60) return mm+' 分'+(ss?(' '+ss+' 秒'):'');
+  const h=Math.floor(mm/60), m2=mm%60;
+  return h+' 小时'+(m2?(' '+m2+' 分'):'');
+}
+function openRateSheet(){
+  const r=rateStats();
+  let h='<div class="ratebox">';
+  if(!r.ms){
+    h+='<div class="rrow"><i>还没有数据</i><b>先刷几张卡</b></div></div>';
+    openSheet('速率',h); return;
+  }
+  h+='<div class="rrow"><i>掌握一个词</i><b>'+(r.secPer>0?('约 '+fmtDur(r.secPer)):'还不够算')+'</b></div>';
+  h+='<div class="rrow"><i>当前速率</i><b>'+(r.perHour>0?('约 '+Math.round(r.perHour)+' 词 / 小时'):'—')+'</b></div>';
+  if(r.m7>0) h+='<div class="rrow"><i>最近 7 天</i><b>掌握 '+r.m7+' 词 · 投入 '+(r.s7>0?fmtDur(r.s7):'—')+'</b></div>';
+  h+='<div class="rrow"><i>今天</i><b>掌握 '+r.todayM+' 词'+(r.todayS>0?(' · 投入 '+fmtDur(r.todayS)):'')+'</b></div>';
+  h+='<div class="rrow"><i>还没掌握</i><b>'+r.left+' / '+r.pool+' 词</b></div>';
+  h+='<div class="rrow hi"><i>照这个速度清空</i><b>'+(r.hoursLeft>0?('约 '+fmtDur(r.hoursLeft*3600)):'—')+'</b></div>';
+  if(r.perDay>0) h+='<div class="rrow hi"><i>按你每天 '+Math.round(r.perDay)+' 词的节奏</i><b>约 '+Math.ceil(r.daysLeft)+' 天</b></div>';
+  h+='</div><p class="ratehint">只算真在答题的时间：两张卡之间隔超过 10 分钟不算。速率取最近 7 天的数据；7 天里没记录就用全部记录。</p>';
+  openSheet('速率',h);
+}
+
 /* ---------- 页面 ---------- */
 function badgeCount(){ return medalCount(); }
 function hudHTML(){
@@ -4162,10 +4246,8 @@ function hudHTML(){
     (bn>0?'<div class="fh-medal" id="hudMedal" title="'+(last?esc('勋章 · '+last.name):'连击勋章')+' ×'+bn+'">'+MEDAL+'<span class="fn" id="hudMedalN">×'+bn+'</span></div>':'')+
     '<div class="fh-day'+(hudDayN()>0?' hot':'')+'" id="hudDay" title="今天新掌握的词数">今日<b>+'+hudDayN()+'</b></div>'+
     '<div class="fh-spacer"></div>'+
-    '<div class="fh-review'+(S.review?' on':'')+'" data-act="review" title="'+(S.review?'回到刷词':'复习很久没见、错过最多的词')+'">'+
-      (S.review
-        ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H6M11 6l-6 6 6 6"/></svg><span>返回</span>'
-        : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.2a8 8 0 1 1-2.6-5.6"/><path d="M20 4.2v5h-5"/></svg><span>复习</span>')+
+    '<div class="fh-rate" data-act="rate" title="查看刷词速率">'+
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4V12l3.2 1.9"/></svg><span>速率</span>'+
     '</div>'+
   '</div>';
 }
@@ -6375,15 +6457,7 @@ function scanBuild(){
   due.sort(function(a,b){ return b[1]-a[1] || a[2]-b[2]; });
   for(let i=0;i<due.length && out.length<cap;i++) take(due[i][0]);
 
-  /* 2) 没见过的词，顺着词池往下取 */
-  let idx=Number(f.scanIdx)||0;
-  if(idx>=list.length) idx=0;
-  let guard=list.length*2;
-  while(out.length<need && guard-->0){
-    const w=list[idx]; idx=(idx+1)%list.length;
-    take(w);
-  }
-  f.scanIdx=idx;
+  /* 扫词只做复习：不再从词池往下取新词（新词交给刷词页） */
 
   /* 3) 还不够就拿见过的老词（离到期最近的先补） */
   if(out.length<need){
@@ -6408,6 +6482,17 @@ function scanBuild(){
   f.scanN=out.length;
   save(true);
   return out;
+}
+
+/* 从复习页进入「刷词复习」：一张卡一张卡过已掌握的词 */
+function startFeedReview(){
+  const f=flow();
+  const pool=Object.keys(f.ms||{}).filter(function(w){ return getEntry(w)&&!isNumWord(w); });
+  if(!pool.length){ toast('还没有已掌握的词 · 先去刷词'); return; }
+  S.review=1;
+  FEED.reviewSeen=[]; FEED.cur=null; FEED.chain=[]; FEED.relTag='';
+  FEED.revealed=false; FEED.pending=0; FEED.mastered=null; FEED.busy=false;
+  goTab('feed');
 }
 
 function ensureScanGroup(){
@@ -6447,13 +6532,17 @@ function renderScan(){
   const lay=pointLayout();
   let h='<div class="ptpage" style="--ptc:'+lay.cols+'">';
   h+='<div class="pthead">'+
-      '<div class="ptbrand"><div class="mark"></div><h1>扫词</h1><b>'+(total||0)+' WORDS</b></div>'+
+      '<div class="ptbrand"><div class="mark"></div><h1>复习</h1><b>'+(total||0)+' WORDS</b></div>'+
       '<div class="ptcount"><b id="scMarked">'+n+'</b> / '+total+' 已点'+
         '<div class="ptrest">点一下＝认识 · 再点＝取消 · 长按看词卡</div></div>'+
     '</div>';
+  h+='<div class="rvmodes">'+
+     '<button class="rvm on" data-act="rvscan">扫词复习</button>'+
+     '<button class="rvm'+(S.review?' on':'')+'" data-act="rvfeed">刷词复习</button>'+
+   '</div>';
   h+='<div class="ptgrid" id="scgrid" style="grid-template-columns:repeat('+lay.cols+',minmax(0,1fr))">';
   if(!total){
-    h+='<div class="ptempty">词池里暂时没有可扫的词。</div>';
+    h+='<div class="ptempty">暂时没有到期的复习词。</div>';
   }else{
     g.forEach(function(w){ h+=scanTileHTML(w,!!know[w]); });
   }
@@ -6625,7 +6714,13 @@ function scanNext(){
 /* ---------- 事件 ---------- */
 document.addEventListener('click',function(ev){
   const tab=ev.target.closest('[data-tab]');
-  if(tab){ goTab(tab.dataset.tab); return; }
+  if(tab){
+    const t=tab.dataset.tab;
+    /* 从复习（刷词复习）回刷词：直接回到正常出词 */
+    if(t==='scan'&&S.review) S.review=0;
+    if(t==='feed'&&S.review){ S.review=0; FEED.reviewSeen=[]; FEED.cur=null; FEED.revealed=false; }
+    goTab(t); return;
+  }
 
   const pt=ev.target.closest('[data-point]');
   if(pt){ togglePoint(pt.dataset.point); return; }
@@ -6676,6 +6771,9 @@ document.addEventListener('click',function(ev){
     }
     case 'bkmore': S.bkLimit=(S.bkLimit||60)+100; renderBook(); break;
     case 'scanNext': scanNext(); break;
+    case 'rvscan': { S.review=0; renderScan(); break; }
+    case 'rvfeed': startFeedReview(); break;
+    case 'rate': openRateSheet(); break;
     case 'scanUnknow': {
       const ff=flow(); const w=ff.scanOpen;
       if(w){ if(ff.scanKnow) delete ff.scanKnow[w]; ff.scanOpen=null; save(true); renderScan(); }

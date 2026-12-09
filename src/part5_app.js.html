@@ -612,15 +612,7 @@ function scanBuild(){
   due.sort(function(a,b){ return b[1]-a[1] || a[2]-b[2]; });
   for(let i=0;i<due.length && out.length<cap;i++) take(due[i][0]);
 
-  /* 2) 没见过的词，顺着词池往下取 */
-  let idx=Number(f.scanIdx)||0;
-  if(idx>=list.length) idx=0;
-  let guard=list.length*2;
-  while(out.length<need && guard-->0){
-    const w=list[idx]; idx=(idx+1)%list.length;
-    take(w);
-  }
-  f.scanIdx=idx;
+  /* 扫词只做复习：不再从词池往下取新词（新词交给刷词页） */
 
   /* 3) 还不够就拿见过的老词（离到期最近的先补） */
   if(out.length<need){
@@ -645,6 +637,17 @@ function scanBuild(){
   f.scanN=out.length;
   save(true);
   return out;
+}
+
+/* 从复习页进入「刷词复习」：一张卡一张卡过已掌握的词 */
+function startFeedReview(){
+  const f=flow();
+  const pool=Object.keys(f.ms||{}).filter(function(w){ return getEntry(w)&&!isNumWord(w); });
+  if(!pool.length){ toast('还没有已掌握的词 · 先去刷词'); return; }
+  S.review=1;
+  FEED.reviewSeen=[]; FEED.cur=null; FEED.chain=[]; FEED.relTag='';
+  FEED.revealed=false; FEED.pending=0; FEED.mastered=null; FEED.busy=false;
+  goTab('feed');
 }
 
 function ensureScanGroup(){
@@ -684,13 +687,17 @@ function renderScan(){
   const lay=pointLayout();
   let h='<div class="ptpage" style="--ptc:'+lay.cols+'">';
   h+='<div class="pthead">'+
-      '<div class="ptbrand"><div class="mark"></div><h1>扫词</h1><b>'+(total||0)+' WORDS</b></div>'+
+      '<div class="ptbrand"><div class="mark"></div><h1>复习</h1><b>'+(total||0)+' WORDS</b></div>'+
       '<div class="ptcount"><b id="scMarked">'+n+'</b> / '+total+' 已点'+
         '<div class="ptrest">点一下＝认识 · 再点＝取消 · 长按看词卡</div></div>'+
     '</div>';
+  h+='<div class="rvmodes">'+
+     '<button class="rvm on" data-act="rvscan">扫词复习</button>'+
+     '<button class="rvm'+(S.review?' on':'')+'" data-act="rvfeed">刷词复习</button>'+
+   '</div>';
   h+='<div class="ptgrid" id="scgrid" style="grid-template-columns:repeat('+lay.cols+',minmax(0,1fr))">';
   if(!total){
-    h+='<div class="ptempty">词池里暂时没有可扫的词。</div>';
+    h+='<div class="ptempty">暂时没有到期的复习词。</div>';
   }else{
     g.forEach(function(w){ h+=scanTileHTML(w,!!know[w]); });
   }
@@ -862,7 +869,13 @@ function scanNext(){
 /* ---------- 事件 ---------- */
 document.addEventListener('click',function(ev){
   const tab=ev.target.closest('[data-tab]');
-  if(tab){ goTab(tab.dataset.tab); return; }
+  if(tab){
+    const t=tab.dataset.tab;
+    /* 从复习（刷词复习）回刷词：直接回到正常出词 */
+    if(t==='scan'&&S.review) S.review=0;
+    if(t==='feed'&&S.review){ S.review=0; FEED.reviewSeen=[]; FEED.cur=null; FEED.revealed=false; }
+    goTab(t); return;
+  }
 
   const pt=ev.target.closest('[data-point]');
   if(pt){ togglePoint(pt.dataset.point); return; }
@@ -913,6 +926,9 @@ document.addEventListener('click',function(ev){
     }
     case 'bkmore': S.bkLimit=(S.bkLimit||60)+100; renderBook(); break;
     case 'scanNext': scanNext(); break;
+    case 'rvscan': { S.review=0; renderScan(); break; }
+    case 'rvfeed': startFeedReview(); break;
+    case 'rate': openRateSheet(); break;
     case 'scanUnknow': {
       const ff=flow(); const w=ff.scanOpen;
       if(w){ if(ff.scanKnow) delete ff.scanKnow[w]; ff.scanOpen=null; save(true); renderScan(); }
