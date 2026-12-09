@@ -111,7 +111,11 @@ function renderBook(){
       return '<div class="chip'+((S.bkFilter||'all')===x[0]?' on':'')+'" data-act="bkseg" data-f="'+x[0]+'">'+x[1]+'</div>';
     }).join('')+'</div>';
   const q=(S.bkQ||'').trim().toLowerCase();
-  const extra=(q&&hasCJK(q)&&!all.length)?zhPoolMatches(q,40):[];
+  let extra=[];
+  if(q&&!show.length&&(S.bkFilter||'all')==='all'){
+    const hits = hasCJK(q) ? zhPoolMatches(q,40) : searchDict(q,12);
+    extra = hits.map(function(x){ return Array.isArray(x)?x[0]:x; });
+  }
   if(!show.length&&!extra.length){
     h+='<div class="empty">'+(q?('没有搜到「'+esc(S.bkQ||'')+'」。<br>试试只输一两个字，比如「放弃」「增加」。'):('这里还没有词。<br>刷词后，认识和不认识的词都会进来。'))+'</div>';
   }
@@ -124,7 +128,7 @@ function renderBook(){
     if(open) h+='<div class="entry-wrap paper">'+entryHTML(e,{related:true,more:false})+'</div>';
   });
   if(extra.length){
-    h+='<div class="bkhint">单词本里没有，词典里按中文找到 '+extra.length+' 个 · 点开可看释义/加入单词本</div>';
+    h+='<div class="bkhint">单词本里没有，词典里找到 '+extra.length+' 个 · 点开可看释义/加入单词本</div>';
     extra.forEach(function(w){
       const e=getEntry(w)||[w,'','','','',[],0,0];
       const open=(S.bkOpen===w);
