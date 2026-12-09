@@ -569,61 +569,25 @@ function memBar(label,val,total){
 function scanSize(){ return pointLayout().size; }
 
 function scanBuild(){
-  const f=flow(), need=scanSize(), list=poolList(), out=[], seen={};
-  const cn=Number(f.cardN)||0;
+  const f=flow(), need=scanSize(), out=[], seen={};
   function usable(w){
     if(!w||seen[w]) return false;
     if(isNumWord(w)||!getEntry(w)) return false;
-    if(f.ms[w]) return false;
+    if(!f.ms[w]) return false;                 /* 复习只过已经掌握的词 */
     if(f.ban[w]&&f.ban[w]>Date.now()) return false;
     return true;
   }
   function take(w){ if(usable(w)){ seen[w]=1; out.push(w); return true; } return false; }
 
-  /* 1) 上一批扫过的词：不认识的下一组就回来，认识的两组后回来 */
-  const gN=Number(f.scanG)||0;
-  const pend=(Array.isArray(f.scanPend)?f.scanPend:[]);
-  const ready=[];
-  pend.forEach(function(it){
-    if(!it||!it.w) return;
-    if(f.ms[it.w]) return;                     /* 已经掌握了就不用再扫 */
-    if(Number(it.at)<=gN) ready.push(it);
-  });
-  ready.sort(function(a,b){
-    const sa=f.sched[a.w]||{}, sb=f.sched[b.w]||{};
-    return (Number(b.lapses)||0)-(Number(a.lapses)||0);
-  });
-  const cap=Math.min(need,Math.max(4,Math.round(need*0.6)));
-  const keep=[];
-  ready.forEach(function(it){
-    if(out.length>=cap || !take(it.w)) keep.push({w:it.w, at:gN+1});  /* 这一屏放不下，顺延到下一屏 */
-  });
-  f.scanPend=pend.filter(function(it){ return it&&it.w&&Number(it.at)>gN && !f.ms[it.w]; })
-    .concat(keep.filter(function(it){ return !f.ms[it.w]; }));
-
-  /* 1b) 顺手把刷词里到期该见的老词也捞上来（错得多的优先） */
-  const due=[];
-  for(const w in f.sched){
-    const s=f.sched[w];
-    if(!s||!s.seen||f.ms[w]||seen[w]) continue;
-    if((Number(s.dueCard)||0)>cn) continue;
-    due.push([w,Number(s.lapses)||0,Number(s.dueCard)||0]);
+  /* 复习词池＝已掌握的词；到期最早（最久没复习）的先来，再按上次出现的张数排 */
+  const cand=[];
+  for(const w in f.ms){
+    if(!usable(w)) continue;
+    const s=f.sched[w]||{};
+    cand.push([w,Number(s.dueCard)||0,Number(s.lastCard)||0]);
   }
-  due.sort(function(a,b){ return b[1]-a[1] || a[2]-b[2]; });
-  for(let i=0;i<due.length && out.length<cap;i++) take(due[i][0]);
-
-  /* 扫词只做复习：不再从词池往下取新词（新词交给刷词页） */
-
-  /* 3) 还不够就拿见过的老词（离到期最近的先补） */
-  if(out.length<need){
-    const rest=[];
-    for(const w in f.sched){
-      const s=f.sched[w];
-      if(s&&s.seen&&!f.ms[w]&&!seen[w]) rest.push([w,Number(s.dueCard)||0]);
-    }
-    rest.sort(function(a,b){ return a[1]-b[1]; });
-    for(let i=0;i<rest.length && out.length<need;i++) take(rest[i][0]);
-  }
+  cand.sort(function(a,b){ return a[1]-b[1] || a[2]-b[2]; });
+  for(let i=0;i<cand.length && out.length<need;i++) take(cand[i][0]);
 
   /* 每一组打乱顺序：同一批词每次落点不同，防止靠位置硬记 */
   for(let i=out.length-1;i>0;i--){
@@ -631,15 +595,20 @@ function scanBuild(){
     const tmp=out[i]; out[i]=out[j]; out[j]=tmp;
   }
 
-  f.scanGroup=out;
-  f.scanKnow={};
-  f.scanOpen=null;
-  f.scanN=out.length;
+  f.scanGroup=out; f.scanKnow={}; f.scanOpen=null; f.scanN=out.length;
   save(true);
   return out;
 }
 
-/* 从复习页进入「刷词复习」：一张卡一张卡过已掌握的词 */
+/* 把底部高亮挪到「复习」，页面仍用刷词的卡片引擎（S.tab 保持 feed） */
+function hlTab(t){
+  document.querySelectorAll('#tabbar .tab').forEach(function(el){
+    el.classList.toggle('on', el.dataset.tab===t);
+  });
+  const bg=document.getElementById('bgflow');
+  if(bg) bg.style.display=(t==='feed'?'':'none');
+}
+/* 从复习页进入「刷词复习」：留在复习界面，一张卡一张卡过已掌握的词 */
 function startFeedReview(){
   const f=flow();
   const pool=Object.keys(f.ms||{}).filter(function(w){ return getEntry(w)&&!isNumWord(w); });
@@ -648,6 +617,15 @@ function startFeedReview(){
   FEED.reviewSeen=[]; FEED.cur=null; FEED.chain=[]; FEED.relTag='';
   FEED.revealed=false; FEED.pending=0; FEED.mastered=null; FEED.busy=false;
   goTab('feed');
+  hlTab('scan');
+}
+/* 退出复习：复习状态和卡片全清掉，刷词页回到正常出词 */
+function stopReview(){
+  if(!S.review) return false;
+  S.review=0;
+  FEED.reviewSeen=[]; FEED.cur=null; FEED.chain=[]; FEED.relTag='';
+  FEED.revealed=false; FEED.pending=0; FEED.mastered=null; FEED.busy=false;
+  return true;
 }
 
 function ensureScanGroup(){
@@ -688,8 +666,8 @@ function renderScan(){
   let h='<div class="ptpage" style="--ptc:'+lay.cols+'">';
   h+='<div class="pthead">'+
       '<div class="ptbrand"><div class="mark"></div><h1>复习</h1><b>'+(total||0)+' WORDS</b></div>'+
-      '<div class="ptcount"><b id="scMarked">'+n+'</b> / '+total+' 已点'+
-        '<div class="ptrest">点一下＝认识 · 再点＝取消 · 长按看词卡</div></div>'+
+      '<div class="ptcount"><b id="scMarked">'+n+'</b> / '+total+' 还记得'+
+        '<div class="ptrest">复习池 '+Object.keys(f.ms||{}).length+' 词 · 点一下＝还记得 · 再点＝取消 · 长按看词卡</div></div>'+
     '</div>';
   h+='<div class="rvmodes">'+
      '<button class="rvm on" data-act="rvscan">扫词复习</button>'+
@@ -697,7 +675,7 @@ function renderScan(){
    '</div>';
   h+='<div class="ptgrid" id="scgrid" style="grid-template-columns:repeat('+lay.cols+',minmax(0,1fr))">';
   if(!total){
-    h+='<div class="ptempty">暂时没有到期的复习词。</div>';
+    h+='<div class="ptempty">复习池里还没有已掌握的词 · 先去刷词掌握一些再来复习。</div>';
   }else{
     g.forEach(function(w){ h+=scanTileHTML(w,!!know[w]); });
   }
@@ -831,33 +809,21 @@ document.addEventListener('contextmenu',function(ev){
   if(ev.target.closest && ev.target.closest('.scblock')) ev.preventDefault();
 },true);
 
-/* 换下一组：认识的、不认识的都丢回排期，隔几组再回来 */
+/* 换下一组：认识的＝还记得（抽查间隔拉长），没点的＝不认识（退回刷词池） */
 function commitScan(){
   const f=flow(), g=(f.scanGroup||[]).slice(), know=f.scanKnow||{};
   if(!g.length) return {known:0,unknown:0};
-  const base=Number(f.cardN)||0, size=g.length;
-  const gN=(Number(f.scanG)||0)+1;
   let known=0;
-  const pend=Array.isArray(f.scanPend)?f.scanPend.filter(function(it){ return it&&it.w && g.indexOf(it.w)<0; }):[];
   g.forEach(function(w){
     const v=know[w]?1:-1;
     if(v===1) known++;
     applyRate(w,v,{});
     purgeWord(w);
-    const s=sch(w);
-    if(f.ms[w]){ s.dueCard=base+size*8; return; }
-    s.dueCard=base+(v===1?size*3:size);
-    /* 认识：隔两组再回；不认识：下一组就回 */
-    pend.push({w:w, at:gN+(v===1?1:0)});
   });
-  f.cardN=base+size;
-  f.scanG=gN;
-  f.scanPend=pend.slice(-240);
-  f.scanGroup=[];
-  f.scanKnow={};
-  f.scanOpen=null;
+  f.scanG=(Number(f.scanG)||0)+1;
+  f.scanGroup=[]; f.scanKnow={}; f.scanOpen=null;
   save(true);
-  return {known:known,unknown:size-known};
+  return {known:known,unknown:g.length-known};
 }
 
 function scanNext(){
@@ -871,9 +837,7 @@ document.addEventListener('click',function(ev){
   const tab=ev.target.closest('[data-tab]');
   if(tab){
     const t=tab.dataset.tab;
-    /* 从复习（刷词复习）回刷词：直接回到正常出词 */
-    if(t==='scan'&&S.review) S.review=0;
-    if(t==='feed'&&S.review){ S.review=0; FEED.reviewSeen=[]; FEED.cur=null; FEED.revealed=false; }
+    stopReview();            /* 点任何底部 tab 都退出复习，回到正常刷词 */
     goTab(t); return;
   }
 
@@ -928,7 +892,6 @@ document.addEventListener('click',function(ev){
     case 'scanNext': scanNext(); break;
     case 'rvscan': { S.review=0; renderScan(); break; }
     case 'rvfeed': startFeedReview(); break;
-    case 'rate': openRateSheet(); break;
     case 'scanUnknow': {
       const ff=flow(); const w=ff.scanOpen;
       if(w){ if(ff.scanKnow) delete ff.scanKnow[w]; ff.scanOpen=null; save(true); renderScan(); }
@@ -960,6 +923,8 @@ window.__kb=function(h){
 window.__handleBack=function(){
   try{
     if(S.sheet){ closeSheet(); return true; }
+    /* 刷词复习里按返回：先退出复习，回到复习页 */
+    if(S.review){ stopReview(); goTab('scan'); return true; }
     /* 扫词页：词卡开着就只收起词卡，留在扫词页，别退回首页 */
     if(S.tab==='scan'){
       const f=flow();
